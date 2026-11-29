@@ -309,6 +309,12 @@ svg.ring-svg { transform: rotate(-90deg); }
 .suggestion-option-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 5px; }
 .suggestion-targets { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 4px; color: var(--muted2); font: 0.62rem 'JetBrains Mono', monospace; }
 @media (max-width: 700px) { .routine-toolbar { grid-template-columns: 1fr; } .routine-catalog-row { grid-template-columns: 22px minmax(0, 1fr); } .routine-prescription { grid-column: 2; } }
+.plan-warmup { margin: 10px 0; padding: 10px 12px; background: var(--s2); border-radius: var(--radius-sm); font-size: 0.74rem; }
+.plan-warmup ol { margin: 6px 0 0 18px; color: var(--muted2); }
+.plan-change { padding: 5px 0; color: var(--lime); font: 0.62rem 'JetBrains Mono', monospace; }
+.plan-change-bad { color: #ff7700; }
+.push-weights { max-height: 38vh; overflow-y: auto; }
+.push-weight-row { display: grid; grid-template-columns: minmax(0, 1fr) 80px auto; gap: 8px; align-items: center; padding: 6px 0; font-size: 0.74rem; }
 .intensity-picker { display: flex; gap: 8px; }
 .int-btn { flex: 1; padding: 10px 0; border-radius: var(--radius-sm); border: 1px solid var(--border2); background: var(--s2); color: var(--muted2); font-family: 'Syne', sans-serif; font-size: 0.78rem; font-weight: 700; cursor: pointer; transition: all 0.15s; text-align: center; }
 .int-btn.selected { background: var(--lime-dim); color: var(--lime); border-color: rgba(200,255,87,0.4); }
@@ -569,7 +575,7 @@ svg.ring-svg { transform: rotate(-90deg); }
   <div class="page">
     <div class="card">
       <div class="card-accent-bar" style="background:var(--lime)"></div>
-      <div class="card-label">Workout Plans</div>
+      <div class="card-label">Workout Plans · v2026-11-29.2</div>
       <div class="plan-view-tabs" role="tablist" aria-label="Workout plan views">
         <button class="plan-view-tab active" id="plan-view-suggestions-tab" role="tab" aria-selected="true" onclick="switchPlanView('suggestions')">Suggestions</button>
         <button class="plan-view-tab" id="plan-view-routines-tab" role="tab" aria-selected="false" onclick="switchPlanView('routines')">My Routines</button>
@@ -578,13 +584,23 @@ svg.ring-svg { transform: rotate(-90deg); }
         <div class="plan-view-heading">
           <div>
             <div class="card-label" style="margin-bottom:5px">Suggested workout</div>
-            <div style="font-size:0.72rem;color:var(--muted2)">Choose the muscles to target and compare two catalog-based options.</div>
+            <div style="font-size:0.72rem;color:var(--muted2)">Choose the muscles to target. Workouts run 30–45 minutes with one setup change at a time.</div>
           </div>
           <div class="modal-field"><label class="modal-label" for="suggested-target-select">Target area</label>
             <select class="modal-select" id="suggested-target-select" onchange="loadSuggestedPlan()">
               <option value="">Choose a focus area</option>
               <option>Chest</option><option>Back</option><option>Shoulders</option>
               <option>Arms</option><option>Shoulders &amp; Arms</option><option>Core</option><option>Legs</option>
+            </select>
+          </div>
+          <div class="modal-field"><label class="modal-label" for="suggested-length-select">Length</label>
+            <select class="modal-select" id="suggested-length-select" onchange="renderSuggestedWorkouts()">
+              <option value="32">About 30 min</option><option value="40" selected>About 40 min</option><option value="44">About 45 min</option>
+            </select>
+          </div>
+          <div class="modal-field"><label class="modal-label" for="suggested-people-select">Who's training</label>
+            <select class="modal-select" id="suggested-people-select" onchange="renderSuggestedWorkouts(); renderRoutinePicker()">
+              <option value="1">Just me</option><option value="2">Both of us, taking turns</option>
             </select>
           </div>
           <button class="quick-btn" type="button" onclick="openManualRoutineBuilder()">Build Manually</button>
@@ -606,6 +622,7 @@ svg.ring-svg { transform: rotate(-90deg); }
         </div>
         <div class="routine-preview" id="routine-preview"><div class="empty-state">Loading routines...</div></div>
         <div class="routine-actions" id="routine-actions" style="display:none">
+          <button class="quick-btn" type="button" onclick="openPushRoutine()">Send to Gym Monster</button>
           <button class="quick-btn" type="button" onclick="openRoutineVariation()">Next Variation</button>
           <button class="modal-cancel" type="button" onclick="openRoutineEditor(selectedRoutineId)">Edit</button>
           <button class="modal-cancel" type="button" onclick="deleteSelectedRoutine()">Delete</button>
@@ -839,6 +856,25 @@ svg.ring-svg { transform: rotate(-90deg); }
   </div>
 </div>
 
+<div class="modal-overlay" id="routine-push-modal">
+  <div class="modal">
+    <div class="modal-title">SEND TO GYM MONSTER</div>
+    <div id="push-routine-name" style="font-weight:700;margin-bottom:12px"></div>
+    <div class="modal-row">
+      <div class="modal-field"><label class="modal-label" for="push-account-select">Speediance account</label><select class="modal-select" id="push-account-select" onchange="updatePushSummary()"></select></div>
+      <div class="modal-field"><label class="modal-label" for="push-people-select">Who's training</label><select class="modal-select" id="push-people-select" onchange="updatePushSummary()"><option value="1">Just me</option><option value="2">Both of us, taking turns</option></select></div>
+    </div>
+    <div class="suggestion-meta" id="push-summary"></div>
+    <div class="suggestion-meta" style="margin:8px 0">Starting weight as the machine shows it, used for every set. 10 lb is a light placeholder, not a recommendation. The warm-up isn't sent, so do it first.</div>
+    <div id="push-weights" class="push-weights"></div>
+    <div id="push-status" role="status" style="margin-top:12px;font-size:0.76rem"></div>
+    <div class="modal-actions">
+      <button class="modal-cancel" type="button" onclick="closeModal('routine-push-modal')">Close</button>
+      <button class="modal-submit" type="button" id="push-submit" onclick="submitPushRoutine()">Send</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="routine-editor-modal">
   <div class="modal routine-editor-modal">
     <div class="modal-title" id="routine-editor-title">NEW ROUTINE</div>
@@ -1042,11 +1078,11 @@ document.addEventListener('keydown', e => {
 // ─────────────────────────────────────────────────────
 // API HELPER
 // ─────────────────────────────────────────────────────
-async function api(path, method = 'GET', body = null) {
+async function api(path, method = 'GET', body = null, timeoutMs = 15000) {
   const opts = { method, headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` } };
   if (body) opts.body = JSON.stringify(body);
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(`${API}${path}`, { ...opts, signal: controller.signal });
     clearTimeout(timeoutId);
@@ -1061,7 +1097,7 @@ async function api(path, method = 'GET', body = null) {
   } catch (err) {
     clearTimeout(timeoutId);
     if (err.name === 'AbortError') {
-      debugLog(`API TIMEOUT: ${method} ${path} took longer than 15s`);
+      debugLog(`API TIMEOUT: ${method} ${path} took longer than ${timeoutMs / 1000}s`);
       throw new Error('Request timed out');
     }
     debugLog(`API FETCH FAILED: ${method} ${path}\n${err.message}`);
@@ -1267,14 +1303,15 @@ function renderRoutinePicker() {
   }
 
   const catalogById = new Map(gmExerciseCatalog.map(exercise => [String(exercise.id), exercise]));
-  preview.innerHTML = `<div class="routine-preview-heading"><strong>${escapeGymDetail(routine.name)}</strong><span class="routine-focus-tag">${escapeGymDetail(routine.focus_area)}</span></div>` +
+  preview.innerHTML = `<div class="routine-preview-heading"><strong>${escapeGymDetail(routine.name)}</strong><span class="routine-focus-tag">${escapeGymDetail(routine.focus_area)} · about ${Math.round(estimateWorkoutMinutes(selectedRoutineWithSetup().exercises, planPeople()))} min</span></div>` + warmupHtml(routine.focus_area) +
     routine.exercises.map((exercise, index) => {
       const catalog = catalogById.get(String(exercise.id));
       const setup = catalog ? [`Equipment: Speediance Gym Monster`, catalog.attach && `Attachment: ${catalog.attach}`,
         catalog.height !== null && catalog.height !== undefined && `Cable height: ${catalog.height}`,
         catalog.bench && `Bench: ${catalog.bench}`, catalog.unilateral && 'Single side']
         .filter(Boolean).map(escapeGymDetail).join(' · ') : '';
-      return `<div class="routine-preview-row"><div><div class="routine-preview-name">${index + 1}. ${escapeGymDetail(exercise.name)}</div><div class="routine-preview-setup">${setup}</div></div><div class="routine-preview-prescription">${exercise.sets} × ${exercise.reps} · ${exercise.rest_secs}s rest</div></div>`;
+      const previous = index ? catalogById.get(String(routine.exercises[index - 1].id)) : null;
+      return `${setupChangeHtml(previous, catalog)}<div class="routine-preview-row"><div><div class="routine-preview-name">${index + 1}. ${escapeGymDetail(exercise.name)}</div><div class="routine-preview-setup">${setup}</div></div><div class="routine-preview-prescription">${exercise.sets} × ${exercise.reps} · ${exercise.rest_secs}s rest</div></div>`;
     }).join('');
 
   document.getElementById('today-selected-routine').textContent = `${routine.name} · ${routine.focus_area}`;
@@ -1313,94 +1350,363 @@ function loadSuggestedPlan() {
   renderSuggestedWorkouts();
 }
 
-function exercisesForTarget(targetKey) {
-  const primary = gmExerciseCatalog.filter(exercise => (exercise.primary || []).includes(targetKey));
-  const matches = primary.length ? primary : gmExerciseCatalog.filter(exercise => (exercise.secondary || []).includes(targetKey));
-  return matches.sort((a, b) => a.name.localeCompare(b.name));
+// ── Planner rules ────────────────────────────────────
+// From one exercise to the next, at most ONE of attachment, cable height or bench may change.
+// Suggested workouts, warm-up included, must take PLAN_MIN_MINS to PLAN_MAX_MINS.
+const PLAN_MIN_MINS = 30;
+const PLAN_MAX_MINS = 45;
+const WARMUP_MINS = 5;
+const PLAN_SETS = 3;
+const PLAN_REPS = 10;
+const PLAN_REST_SECS = 60;
+// Timing assumptions. The first three must match speediance_push.py.
+const SECS_PER_REP = 4;
+const SIDE_SWITCH_SECS = 10;
+const MIN_HANDOVER_SECS = 15;
+const NEXT_EXERCISE_SECS = 20;
+const SETUP_CHANGE_SECS = 40;
+// Uses the pulldown frame, but Speediance lists it at cable height 0.
+const FRAME_EXERCISE_IDS = new Set(['420213829795841']);
+const WARMUPS = {
+  Chest: ['Arm circles, both directions · 1 min', 'Wall or incline push-ups · 1 min', 'Open-and-close chest swings · 1 min'],
+  Back: ['Cat-cow · 1 min', 'Bodyweight hip hinges · 1 min', 'Shoulder blade squeezes · 1 min'],
+  Shoulders: ['Arm circles, both directions · 1 min', 'Wall slides · 1 min', 'Shoulder blade squeezes · 1 min'],
+  Arms: ['Arm circles, both directions · 1 min', 'Wrist circles · 1 min', 'Wall push-ups · 1 min'],
+  'Shoulders & Arms': ['Arm circles, both directions · 1 min', 'Wall slides · 1 min', 'Wrist circles and wall push-ups · 1 min'],
+  Core: ['Cat-cow · 1 min', 'Standing torso turns · 1 min', 'Dead bugs · 1 min'],
+  Legs: ['Leg swings, both sides · 1 min', 'Bodyweight squats · 1 min', 'Glute bridges · 1 min'],
+};
+
+function usesPulldownFrame(exercise) {
+  return exercise.height === 'Pulldown frame' || FRAME_EXERCISE_IDS.has(String(exercise.id));
 }
 
-function buildSuggestedWorkoutOptions(targetKeys) {
-  const missingTargets = [];
-  const candidatesByTarget = new Map();
-  for (const targetKey of targetKeys) {
-    const candidates = exercisesForTarget(targetKey);
-    if (!candidates.length) {
-      missingTargets.push(targetKey);
-      continue;
-    }
-    candidatesByTarget.set(targetKey, candidates);
-  }
+function setupChanges(from, to) {
+  const changes = [];
+  if (from.attach !== to.attach) changes.push('attachment');
+  const fromFrame = usesPulldownFrame(from);
+  const toFrame = usesPulldownFrame(to);
+  if (fromFrame !== toFrame) changes.push('pulldown frame', 'cable height');
+  else if (!fromFrame && String(from.height) !== String(to.height)) changes.push('cable height');
+  if (from.bench !== to.bench) changes.push('bench');
+  return changes;
+}
 
-  const selections = new Map(
-    [...candidatesByTarget].map(([targetKey, candidates]) => [targetKey, candidates[0]])
-  );
-  const buildOption = selectedExercises => {
-    const exercises = new Map();
-    for (const [targetKey, candidate] of selectedExercises) {
-      const id = String(candidate.id);
-      const entry = exercises.get(id) || { ...candidate, targets: [] };
-      entry.targets.push(targetKey);
-      exercises.set(id, entry);
-    }
-    return { exercises: [...exercises.values()] };
+function exerciseSeconds(exercise, people = 1) {
+  const sets = exercise.sets || PLAN_SETS;
+  const reps = exercise.reps || PLAN_REPS;
+  const rest = exercise.rest_secs ?? PLAN_REST_SECS;
+  const work = reps * SECS_PER_REP * (exercise.unilateral ? 2 : 1) + (exercise.unilateral ? SIDE_SWITCH_SECS : 0);
+  // With two people, the partner's turn is part of the rest.
+  const gap = people === 2 ? Math.max(MIN_HANDOVER_SECS, Math.ceil((rest - work) / 2)) : rest;
+  return sets * people * (work + gap);
+}
+
+function transitionSeconds(from, to) {
+  return NEXT_EXERCISE_SECS + setupChanges(from, to).length * SETUP_CHANGE_SECS;
+}
+
+function estimateWorkoutMinutes(exercises, people = 1) {
+  if (!exercises.length) return 0;
+  return WARMUP_MINS + exercises.reduce((total, exercise, index) =>
+    total + exerciseSeconds(exercise, people) +
+    (index ? transitionSeconds(exercises[index - 1], exercise) : SETUP_CHANGE_SECS), 0) / 60;
+}
+
+function planPeople() {
+  return Number(document.getElementById('suggested-people-select')?.value) === 2 ? 2 : 1;
+}
+
+function warmupHtml(focusArea) {
+  const moves = ['Easy marching or walking · 2 min', ...(WARMUPS[focusArea] || WARMUPS['Shoulders & Arms'])];
+  return `<div class="plan-warmup"><strong>Warm-up · ${WARMUP_MINS} min · no equipment</strong><ol>${moves.map(move => `<li>${escapeGymDetail(move)}</li>`).join('')}</ol></div>`;
+}
+
+function setupChangeHtml(from, to) {
+  if (!from || !to) return '';
+  const changes = setupChanges(from, to);
+  if (!changes.length) return '<div class="plan-change">Same setup</div>';
+  const value = name => name === 'attachment' ? `${from.attach} → ${to.attach}`
+    : name === 'bench' ? `${from.bench} → ${to.bench}`
+    : name === 'cable height' ? `${from.height} → ${to.height}` : 'on/off';
+  return `<div class="plan-change${changes.length > 1 ? ' plan-change-bad' : ''}">${changes.length > 1 ? `⚠ ${changes.length} changes` : 'Change'}: ${changes.map(name => escapeGymDetail(`${name} (${value(name)})`)).join(', ')}</div>`;
+}
+
+function targetsHit(exercise, targetKeys, allowSecondary) {
+  const muscles = allowSecondary ? [...(exercise.primary || []), ...(exercise.secondary || [])] : (exercise.primary || []);
+  return targetKeys.filter(key => muscles.includes(key));
+}
+
+// Prefer standard lifts that mainly work the chosen muscles; one-sided moves are slow.
+function exerciseQuality({ exercise, targets }) {
+  let score = 0;
+  if (targets.length && !targets.includes((exercise.primary || [])[0])) score -= 12;
+  if (/reverse|narrow|close-grip|twist|alternating|cross/i.test(exercise.name)) score -= 5;
+  if (exercise.unilateral) score -= 8;
+  if (exercise.review) score -= 5;
+  return score;
+}
+
+function countSetupChanges(items) {
+  return items.reduce((total, item, index) =>
+    total + (index ? setupChanges(items[index - 1].exercise, item.exercise).length : 0), 0);
+}
+
+// Beam search. Every step obeys the one-change rule, so every result does too.
+function searchPlan(pool, targetKeys, people, targetMins) {
+  const stepScore = (state, item) => {
+    let score = exerciseQuality(item);
+    for (const key of item.targets) score += state.counts[key] ? -4 * (state.counts[key] - 1) : 30;
+    if (!item.targets.length) score -= 12;
+    if (item.exercise.compound) score += state.items.length < 3 ? 6 : 3;
+    else if (!state.items.length) score -= 4;
+    // Don't go back to an attachment that was already put away.
+    const last = state.items[state.items.length - 1];
+    if (last && last.exercise.attach !== item.exercise.attach &&
+        state.items.some(other => other.exercise.attach === item.exercise.attach)) score -= 12;
+    score -= 2 * state.items.filter(other => other.exercise.pattern === item.exercise.pattern).length;
+    return score;
   };
-
-  const options = [{ ...buildOption(selections), changedExerciseCount: 0 }];
-  for (const targetKey of targetKeys) {
-    const candidates = candidatesByTarget.get(targetKey);
-    if (!candidates || candidates.length < 2) continue;
-
-    const proposedSelections = new Map(selections);
-    proposedSelections.set(targetKey, candidates[1]);
-    const option = buildOption(proposedSelections);
-    const previousIds = new Set(options[options.length - 1].exercises.map(exercise => String(exercise.id)));
-    const optionIds = new Set(option.exercises.map(exercise => String(exercise.id)));
-    const removed = [...previousIds].filter(id => !optionIds.has(id));
-    const added = [...optionIds].filter(id => !previousIds.has(id));
-    if (removed.length > 1 || added.length > 1 || previousIds.size !== optionIds.size ||
-        (!removed.length && !added.length)) continue;
-
-    selections.clear();
-    proposedSelections.forEach((candidate, key) => selections.set(key, candidate));
-    options.push({ ...option, changedExerciseCount: Math.max(removed.length, added.length) });
+  let beam = [{ items: [], counts: {}, covered: 0, score: 0, mins: 0 }];
+  let best = null;
+  while (beam.length) {
+    const bySetup = new Map();
+    for (const state of beam) {
+      const last = state.items[state.items.length - 1];
+      for (const item of pool) {
+        if (state.items.includes(item)) continue;
+        const changes = last ? setupChanges(last.exercise, item.exercise).length : 0;
+        if (changes > 1) continue;
+        const seconds = exerciseSeconds(item.exercise, people) +
+          (last ? transitionSeconds(last.exercise, item.exercise) : SETUP_CHANGE_SECS);
+        const mins = (last ? state.mins : WARMUP_MINS) + seconds / 60;
+        if (mins > PLAN_MAX_MINS) continue;
+        const counts = { ...state.counts };
+        for (const key of item.targets) counts[key] = (counts[key] || 0) + 1;
+        const next = { items: [...state.items, item], counts, covered: Object.keys(counts).length,
+          score: state.score + stepScore(state, item) - 4 * changes, mins };
+        if (mins >= PLAN_MIN_MINS) {
+          const final = next.score - 5 * Math.abs(mins - targetMins);
+          if (!best || next.covered > best.covered || (next.covered === best.covered && final > best.final)) {
+            best = { ...next, final };
+          }
+        }
+        // Keep the best few for each setup and muscle mix so the search doesn't get stuck in one setup.
+        const key = [item.exercise.attach, item.exercise.height, item.exercise.bench, Object.keys(counts).sort()].join('|');
+        const kept = bySetup.get(key) || [];
+        kept.push(next);
+        kept.sort((a, b) => b.score - a.score);
+        bySetup.set(key, kept.slice(0, 2));
+      }
+    }
+    beam = [...bySetup.values()].flat().sort((a, b) => b.score - a.score).slice(0, 250);
   }
+  return best;
+}
 
-  return { options, missingTargets: [...new Set(missingTargets)] };
+function buildSuggestedWorkoutOptions(focusArea, targetKeys, people, targetMins) {
+  // Vita moves are timed and use levels instead of weight.
+  const catalog = gmExerciseCatalog.filter(exercise => !/^vita /i.test(exercise.name));
+  const makePool = (allowSecondary, accept) => catalog
+    .map(exercise => ({ exercise, targets: targetsHit(exercise, targetKeys, allowSecondary) }))
+    .filter(item => item.targets.length || accept(item.exercise));
+  const focusKeys = ROUTINE_FOCUS_GROUPS[focusArea] || [];
+  // Widen the search only if the chosen muscles alone can't make a full workout.
+  const pools = [
+    () => makePool(false, () => false),
+    () => makePool(true, () => false),
+    () => makePool(true, exercise => targetsHit(exercise, focusKeys, false).length > 0),
+  ];
+  let plan = null;
+  let pool = [];
+  for (const build of pools) {
+    const candidatePool = build();
+    const candidate = searchPlan(candidatePool, targetKeys, people, targetMins);
+    if (candidate && (!plan || candidate.covered > plan.covered)) {
+      plan = candidate;
+      pool = candidatePool;
+    }
+    if (plan && plan.covered === targetKeys.length) break;
+  }
+  if (!plan) return { options: [], missingTargets: targetKeys };
+
+  const covers = items => new Set(items.flatMap(item => item.targets)).size;
+  const toOption = (items, changed = '') => ({
+    exercises: items.map(item => ({ ...item.exercise, targets: item.targets })),
+    minutes: estimateWorkoutMinutes(items.map(item => item.exercise), people),
+    people,
+    changed,
+  });
+  const options = [toOption(plan.items)];
+  const used = new Set(plan.items);
+  const swapped = new Set();
+  let current = plan.items;
+  // Options B and C each swap one exercise from the option above, without breaking any rule.
+  while (options.length < 3) {
+    let best = null;
+    current.forEach((old, index) => {
+      if (swapped.has(index)) return;
+      for (const item of pool) {
+        if (used.has(item)) continue;
+        const before = current[index - 1];
+        const after = current[index + 1];
+        if (before && setupChanges(before.exercise, item.exercise).length > 1) continue;
+        if (after && setupChanges(item.exercise, after.exercise).length > 1) continue;
+        const items = current.map((entry, i) => i === index ? item : entry);
+        const mins = estimateWorkoutMinutes(items.map(entry => entry.exercise), people);
+        if (mins < PLAN_MIN_MINS || mins > PLAN_MAX_MINS || covers(items) < plan.covered) continue;
+        const score = old.targets.filter(key => item.targets.includes(key)).length * 5 +
+          (old.exercise.compound === item.exercise.compound ? 3 : 0) +
+          exerciseQuality(item) - 6 * countSetupChanges(items) - Math.abs(mins - targetMins);
+        if (!best || score > best.score) best = { items, item, old, index, score };
+      }
+    });
+    if (!best) break;
+    used.add(best.item);
+    swapped.add(best.index);
+    current = best.items;
+    options.push(toOption(current, `${best.old.exercise.name} → ${best.item.exercise.name}`));
+  }
+  return { options, missingTargets: targetKeys.filter(key => !plan.counts[key]) };
 }
 
 function renderSuggestedWorkouts() {
   const content = document.getElementById('suggested-plan-content');
+  const focusArea = document.getElementById('suggested-target-select').value;
   const targetKeys = [...document.querySelectorAll('#suggested-target-subareas input:checked')].map(input => input.value);
   generatedPlanOptions = [];
+  if (!focusArea) return;
   if (!targetKeys.length) {
     content.innerHTML = '<div class="empty-state">Choose at least one target muscle.</div>';
     return;
   }
-  const { options, missingTargets } = buildSuggestedWorkoutOptions(targetKeys);
+  const targetMins = Number(document.getElementById('suggested-length-select').value) || 40;
+  const { options, missingTargets } = buildSuggestedWorkoutOptions(focusArea, targetKeys, planPeople(), targetMins);
   generatedPlanOptions = options;
-  if (!options.some(option => option.exercises.length)) {
-    content.innerHTML = '<div class="empty-state">No catalog exercises are tagged for these target muscles.</div>';
+  if (!options.length) {
+    content.innerHTML = `<div class="empty-state">No ${PLAN_MIN_MINS}–${PLAN_MAX_MINS} minute workout fits with one setup change at a time. Choose more target muscles.</div>`;
     return;
   }
   const missingNote = missingTargets.length
-    ? `<div class="empty-state" style="padding:10px">No catalog match for: ${missingTargets.map(key => escapeGymDetail(ROUTINE_TARGET_LABELS[key] || key)).join(', ')}</div>`
+    ? `<div class="empty-state" style="padding:10px">Left out to keep one setup change at a time within ${PLAN_MAX_MINS} minutes: ${missingTargets.map(key => escapeGymDetail(ROUTINE_TARGET_LABELS[key] || key)).join(', ')}</div>`
     : '';
-  const sequenceNote = '<div class="empty-state" style="padding:10px">Ordered options: each workout changes at most one exercise from the one above.</div>';
-  content.innerHTML = missingNote + sequenceNote + options.map((option, index) => {
+  const ruleNote = '<div class="empty-state" style="padding:10px">Between exercises, at most one thing changes: attachment, cable height or bench. Times are estimates and include the warm-up.</div>';
+  content.innerHTML = missingNote + ruleNote + options.map((option, index) => {
     const label = String.fromCharCode(65 + index);
-    const changeLabel = option.changedExerciseCount
-      ? '1 exercise changed from previous option'
-      : 'Starting workout';
     const rows = option.exercises.map((exercise, exerciseIndex) => {
       const setup = [`Equipment: Speediance Gym Monster`, exercise.attach && `Attachment: ${exercise.attach}`,
         exercise.height !== null && exercise.height !== undefined && `Cable height: ${exercise.height}`,
         exercise.bench && `Bench: ${exercise.bench}`, exercise.unilateral && 'Single side']
         .filter(Boolean).map(escapeGymDetail).join(' · ');
-      const targets = exercise.targets.map(key => ROUTINE_TARGET_LABELS[key] || key).map(escapeGymDetail).join(' · ');
-      return `<div class="suggestion-row"><div><div class="suggestion-name">${exerciseIndex + 1}. ${escapeGymDetail(exercise.name)}</div><div class="suggestion-meta">${setup}</div><div class="suggestion-targets">Targets: ${targets}</div></div><div class="suggestion-prescription">3 sets · 10 reps</div></div>`;
+      const targets = (exercise.targets.length ? exercise.targets : exercise.primary || [])
+        .map(key => ROUTINE_TARGET_LABELS[key] || key).map(escapeGymDetail).join(' · ');
+      return `${setupChangeHtml(option.exercises[exerciseIndex - 1], exercise)}<div class="suggestion-row"><div><div class="suggestion-name">${exerciseIndex + 1}. ${escapeGymDetail(exercise.name)}</div><div class="suggestion-meta">${setup}</div><div class="suggestion-targets">Targets: ${targets}</div></div><div class="suggestion-prescription">${PLAN_SETS} sets${option.people === 2 ? ' each' : ''} · ${PLAN_REPS} reps${exercise.unilateral ? ' per side' : ''}</div></div>`;
     }).join('');
-    return `<section class="suggestion-option"><div class="suggestion-option-heading"><strong>Option ${label}</strong><span class="routine-focus-tag">${escapeGymDetail(changeLabel)}</span></div>${rows}<button class="quick-btn" type="button" onclick="saveSuggestedPlanAsRoutine(${index})">Save as starting routine</button></section>`;
+    const swapNote = option.changed ? `<div class="suggestion-meta">Swapped from the option above: ${escapeGymDetail(option.changed)}</div>` : '';
+    return `<section class="suggestion-option"><div class="suggestion-option-heading"><strong>Option ${label}</strong><span class="routine-focus-tag">About ${Math.round(option.minutes)} min</span></div>${swapNote}${warmupHtml(focusArea)}${rows}<div class="routine-actions"><button class="modal-cancel" type="button" onclick="saveSuggestedPlanAsRoutine(${index})">Save as starting routine</button><button class="quick-btn" type="button" onclick="saveSuggestedPlanAsRoutine(${index}, true)">Save &amp; send to Gym Monster</button></div></section>`;
   }).join('');
+}
+
+// Puts hand-picked exercises in an order that obeys the one-change rule; null if none is found.
+function arrangeBySetup(exercises) {
+  let steps = 0;
+  const extend = (path, remaining) => {
+    if (!remaining.length) return path;
+    if (++steps > 20000) return null;
+    const last = path[path.length - 1];
+    const choices = remaining
+      .map(exercise => ({ exercise, changes: last ? setupChanges(last, exercise).length : 0 }))
+      .filter(choice => choice.changes <= 1);
+    // Keep the original order first; it wins whenever it already works.
+    for (const { exercise } of choices) {
+      const result = extend([...path, exercise], remaining.filter(other => other !== exercise));
+      if (result) return result;
+    }
+    return null;
+  };
+  return extend([], exercises);
+}
+
+// ── Send a saved routine to Speediance ───────────────
+function selectedRoutineWithSetup() {
+  const routine = gmRoutines.find(item => item.id === selectedRoutineId);
+  if (!routine) return null;
+  const catalogById = new Map(gmExerciseCatalog.map(exercise => [String(exercise.id), exercise]));
+  return { ...routine, exercises: routine.exercises.map(exercise => ({ ...catalogById.get(String(exercise.id)), ...exercise })) };
+}
+
+async function openPushRoutine() {
+  const routine = selectedRoutineWithSetup();
+  if (!routine) return;
+  let accounts;
+  try {
+    accounts = await api('/gm/push-accounts');
+  } catch (error) {
+    console.error('openPushRoutine error:', error);
+    showToast('Could not load Speediance accounts. Is the updated API deployed?');
+    return;
+  }
+  if (!accounts) return;
+  if (!accounts.length) {
+    showToast('No Speediance account is set up for you on the server');
+    return;
+  }
+  document.getElementById('push-routine-name').textContent = routine.name;
+  document.getElementById('push-account-select').innerHTML = accounts.map(account =>
+    `<option value="${escapeGymDetail(account.key)}">${escapeGymDetail(account.label)}</option>`).join('');
+  document.getElementById('push-people-select').value = String(planPeople());
+  document.getElementById('push-weights').innerHTML = routine.exercises.map(exercise =>
+    `<label class="push-weight-row"><span>${escapeGymDetail(exercise.name)}</span><input class="modal-input" type="number" min="8" max="220" step="1" value="10" data-exercise-id="${Number(exercise.id)}" aria-label="Starting weight in pounds for ${escapeGymDetail(exercise.name)}"> lb</label>`).join('');
+  document.getElementById('push-status').textContent = '';
+  document.getElementById('push-submit').disabled = false;
+  updatePushSummary();
+  openModal('routine-push-modal');
+}
+
+function updatePushSummary() {
+  const routine = selectedRoutineWithSetup();
+  if (!routine) return;
+  const people = document.getElementById('push-people-select');
+  const personal = document.getElementById('push-account-select').value === 'personal';
+  if (personal) people.value = '1';
+  people.disabled = personal;
+  const mins = estimateWorkoutMinutes(routine.exercises, Number(people.value));
+  const outside = mins < PLAN_MIN_MINS || mins > PLAN_MAX_MINS;
+  document.getElementById('push-summary').textContent =
+    `About ${Math.round(mins)} min including the warm-up${outside ? ` (outside ${PLAN_MIN_MINS}–${PLAN_MAX_MINS} min)` : ''}.`;
+}
+
+async function submitPushRoutine() {
+  const status = document.getElementById('push-status');
+  const button = document.getElementById('push-submit');
+  if (button.disabled) return;
+  const inputs = [...document.querySelectorAll('#push-weights input')];
+  if (inputs.some(input => !input.value || !input.checkValidity())) {
+    status.textContent = 'Enter a whole-number weight from 8 to 220 lb for every exercise.';
+    return;
+  }
+  button.disabled = true;
+  status.textContent = 'Sending to Speediance…';
+  try {
+    const result = await api(`/gm/routines/${selectedRoutineId}/push`, 'POST', {
+      account: document.getElementById('push-account-select').value,
+      people: Number(document.getElementById('push-people-select').value),
+      weights: Object.fromEntries(inputs.map(input => [input.dataset.exerciseId, Number(input.value)])),
+    }, 120000);
+    if (!result) return;
+    // Stays disabled after success: sending again would create a duplicate.
+    status.textContent = `Sent “${result.name}” to: ${result.account}. Look for it in that account's custom workouts, and check the weights before you lift.`;
+    showToast('Sent to Gym Monster');
+  } catch (error) {
+    console.error('submitPushRoutine error:', error);
+    let message = 'No reply from the server. Check your Speediance custom workouts before sending again, or you may get a duplicate.';
+    try {
+      const { detail } = JSON.parse(error.message);
+      if (typeof detail === 'string') message = detail;
+    } catch {}
+    status.textContent = message;
+    button.disabled = false;
+  }
 }
 
 function switchPlanView(view) {
@@ -1414,14 +1720,14 @@ function switchPlanView(view) {
   if (!showSuggestions) renderRoutinePicker();
 }
 
-async function saveSuggestedPlanAsRoutine(optionIndex) {
+async function saveSuggestedPlanAsRoutine(optionIndex, thenSend = false) {
   const option = generatedPlanOptions[optionIndex];
   const focusArea = document.getElementById('suggested-target-select').value;
   if (!option || !focusArea) {
     return;
   }
   const exercises = option.exercises.map(exercise => ({
-    exercise_id: Number(exercise.id), sets: 3, reps: 10, rest_secs: 60,
+    exercise_id: Number(exercise.id), sets: PLAN_SETS, reps: PLAN_REPS, rest_secs: PLAN_REST_SECS,
     notes: exercise.targets.map(key => ROUTINE_TARGET_LABELS[key] || key).join(', ')
   }));
   try {
@@ -1429,9 +1735,12 @@ async function saveSuggestedPlanAsRoutine(optionIndex) {
       name: `${focusArea} Option ${String.fromCharCode(65 + optionIndex)}`, focus_area: focusArea, exercises
     });
     selectedRoutineId = Number(saved.id);
+    // Clear the filter so the new routine stays selected.
+    document.getElementById('routine-focus-filter').value = '';
     await loadRoutines();
     switchPlanView('routines');
     showToast('Starting plan saved');
+    if (thenSend) await openPushRoutine();
   } catch (error) {
     console.error('saveSuggestedPlanAsRoutine error:', error);
     showToast('Could not save starting plan');
@@ -1525,10 +1834,20 @@ async function saveRoutine() {
     showToast('Add a name and at least one exercise');
     return;
   }
+  let ordered = exercises;
+  if (!routineDraft.id) {
+    const catalogById = new Map(gmExerciseCatalog.map(exercise => [String(exercise.id), exercise]));
+    const arranged = arrangeBySetup(exercises.map(exercise => catalogById.get(String(exercise.exercise_id))).filter(Boolean));
+    if (arranged) {
+      ordered = arranged.map(item => exercises.find(exercise => String(exercise.exercise_id) === String(item.id)));
+    } else if (!confirm('I couldn’t find an order for these exercises with only one setup change at a time. Save anyway?')) {
+      return;
+    }
+  }
   const body = {
     name: document.getElementById('routine-name').value.trim(),
     focus_area: document.getElementById('routine-editor-focus').value,
-    exercises
+    exercises: ordered
   };
   try {
     const path = routineDraft.id ? `/gm/routines/${routineDraft.id}` : '/gm/routines';
@@ -1561,15 +1880,21 @@ function renderVariationCandidates() {
   const source = gmExerciseCatalog.find(exercise => String(exercise.id) === String(replaceId));
   const sourceMuscles = new Set([...(source?.primary || []), ...(source?.secondary || [])]);
   const existing = new Set(routine.exercises.map(exercise => String(exercise.id)));
+  const catalogById = new Map(gmExerciseCatalog.map(exercise => [String(exercise.id), exercise]));
+  const position = routine.exercises.findIndex(exercise => Number(exercise.id) === replaceId);
+  const neighbours = [routine.exercises[position - 1], routine.exercises[position + 1]]
+    .map(exercise => exercise && catalogById.get(String(exercise.id))).filter(Boolean);
+  const fits = exercise => neighbours.every(neighbour => setupChanges(neighbour, exercise).length <= 1);
   const matches = gmExerciseCatalog.filter(exercise => {
+    if (!fits(exercise)) return false;
     if (existing.has(String(exercise.id)) || !routineMatchesFocus(exercise, routine.focus_area)) return false;
     return [...(exercise.primary || []), ...(exercise.secondary || [])].some(muscle => sourceMuscles.has(muscle));
   });
   const candidates = matches.length ? matches : gmExerciseCatalog.filter(exercise =>
-    !existing.has(String(exercise.id)) && routineMatchesFocus(exercise, routine.focus_area));
+    fits(exercise) && !existing.has(String(exercise.id)) && routineMatchesFocus(exercise, routine.focus_area));
   document.getElementById('variation-candidate-select').innerHTML = candidates.length
     ? candidates.map(exercise => `<option value="${exercise.id}">${escapeGymDetail(exercise.name)}</option>`).join('')
-    : '<option value="">No matching replacement exercises</option>';
+    : '<option value="">No replacement keeps to one setup change</option>';
 }
 
 async function saveRoutineVariation() {
