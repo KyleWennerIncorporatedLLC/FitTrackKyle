@@ -576,7 +576,7 @@ svg.ring-svg { transform: rotate(-90deg); }
   <div class="page">
     <div class="card">
       <div class="card-accent-bar" style="background:var(--lime)"></div>
-      <div class="card-label">Workout Plans · v2026-11-29.3</div>
+      <div class="card-label">Workout Plans · v2026-11-29.4</div>
       <div class="plan-view-tabs" role="tablist" aria-label="Workout plan views">
         <button class="plan-view-tab active" id="plan-view-suggestions-tab" role="tab" aria-selected="true" onclick="switchPlanView('suggestions')">Suggestions</button>
         <button class="plan-view-tab" id="plan-view-routines-tab" role="tab" aria-selected="false" onclick="switchPlanView('routines')">My Routines</button>
@@ -1460,12 +1460,37 @@ function targetsHit(exercise, targetKeys, allowSecondary) {
   return targetKeys.filter(key => muscles.includes(key));
 }
 
+function usesBench(exercise) {
+  return exercise.bench !== 'No bench';
+}
+
+function isMainLift(exercise) {
+  return exercise.compound && (usesBench(exercise) || ['Barbell', 'Exercise Belt'].includes(exercise.attach));
+}
+
+// Options A and B open with these when they train the chosen muscles.
+const isBenchPress = exercise => exercise.pattern === 'chest press' && usesBench(exercise);
+const LEAD_LIFTS = {
+  Chest: [
+    exercise => isBenchPress(exercise) && exercise.attach === 'Barbell',
+    exercise => isBenchPress(exercise) && exercise.attach === 'Handles',
+  ],
+};
+
+// Equipment a workout must include. A different cable height doesn't count as different equipment.
+function equipmentMet(items, need) {
+  return new Set(items.map(item => item.exercise.attach)).size >= (need.attachments || 1) &&
+    (!need.barbell || items.some(item => item.exercise.attach === 'Barbell')) &&
+    (!need.bench || items.some(item => usesBench(item.exercise))) &&
+    (!need.lead || (items.length > 0 && need.lead(items[0].exercise)));
+}
+
 // Training value comes first: stable lifts that can be loaded, aimed at the chosen muscles.
 // Setup changes cost no points here; they only take up workout time.
 function exerciseQuality({ exercise, targets }) {
   let score = 0;
   if (targets.length && !targets.includes((exercise.primary || [])[0])) score -= 12;
-  if (exercise.compound && (exercise.bench !== 'No bench' || ['Barbell', 'Exercise Belt'].includes(exercise.attach))) score += 8;
+  if (isMainLift(exercise)) score += 8;
   if (/reverse grip|reverse narrow|narrow|close-grip|twist|alternating|cross/i.test(exercise.name)) score -= 5;
   if (/kneel|kneeing/i.test(exercise.name)) score -= 5;
   if (/single-leg|^squat with|lunge with|plank/i.test(exercise.name)) score -= 6;
@@ -1479,7 +1504,8 @@ function exerciseQuality({ exercise, targets }) {
 function varietyPenalty(exercise, previous) {
   const id = String(exercise.id);
   let penalty = 14 * previous.filter(ids => ids.has(id)).length;
-  penalty += (planSeen.get(id) || 0) * (exercise.compound ? 8 : 12);
+  // Main lifts stay in rotation, so asking for different workouts can't use up the barbell and bench.
+  penalty += (planSeen.get(id) || 0) * (isMainLift(exercise) ? 3 : exercise.compound ? 8 : 12);
   if (!exercise.compound && recentExerciseIds.has(id)) penalty += 6;
   return penalty;
 }
@@ -1487,7 +1513,9 @@ function varietyPenalty(exercise, previous) {
 // Beam search. Every step obeys the one-change rule, so every result does too.
 // minChanges/maxChanges: setup changes across the whole workout.
 // previous/maxShared: earlier options, and the share of exercises that may repeat from each one.
-function searchPlan(pool, people, targetMins, { minChanges = 0, maxChanges = Infinity, previous = [], maxShared = 1 } = {}) {
+// need: required equipment (see equipmentMet). usedAttachments: attachments in earlier options.
+function searchPlan(pool, people, targetMins, { minChanges = 0, maxChanges = Infinity, previous = [], maxShared = 1,
+  need = {}, usedAttachments = new Set() } = {}) {
   const baseScore = new Map(pool.map(item => [item, exerciseQuality(item) - varietyPenalty(item.exercise, previous)]));
   const stepScore = (state, item) => {
     let score = baseScore.get(item);
@@ -1501,6 +1529,12 @@ function searchPlan(pool, people, targetMins, { minChanges = 0, maxChanges = Inf
     } else if (!last) {
       score -= 10;
     }
+    // Reward equipment this workout hasn't used yet, and a little more if no earlier option has either.
+    if (!state.items.some(other => other.exercise.attach === item.exercise.attach)) {
+      score += last ? 8 : 0;
+      if (usedAttachments.size && !usedAttachments.has(item.exercise.attach)) score += 6;
+    }
+    if (last && !state.items.some(other => other.exercise.bench === item.exercise.bench)) score += 4;
     if (last && last.exercise.attach !== item.exercise.attach &&
         state.items.some(other => other.exercise.attach === item.exercise.attach)) score -= 5;
     for (const other of state.items) {
@@ -1520,6 +1554,7 @@ function searchPlan(pool, people, targetMins, { minChanges = 0, maxChanges = Inf
       const last = state.items[state.items.length - 1];
       for (const item of pool) {
         if (state.items.includes(item)) continue;
+        if (!last && need.lead && !need.lead(item.exercise)) continue;
         const stepChanges = last ? setupChanges(last.exercise, item.exercise).length : 0;
         const changes = state.changes + stepChanges;
         if (stepChanges > 1 || changes > maxChanges) continue;
@@ -1534,11 +1569,11 @@ function searchPlan(pool, people, targetMins, { minChanges = 0, maxChanges = Inf
         if (mins >= PLAN_MIN_MINS && changes >= minChanges) {
           const final = next.score - 5 * Math.abs(mins - targetMins);
           if ((!best || next.covered > best.covered || (next.covered === best.covered && final > best.final)) &&
-              !repeatsTooMuch(next.items)) best = { ...next, final };
+              equipmentMet(next.items, need) && !repeatsTooMuch(next.items)) best = { ...next, final };
         }
         // Keep the best few for each setup, muscle mix and amount of change so the search stays varied.
         const key = [item.exercise.attach, item.exercise.height, item.exercise.bench,
-          Math.min(changes, minChanges), Object.keys(counts).sort()].join('|');
+          Math.min(changes, minChanges), equipmentMet(next.items, need), Object.keys(counts).sort()].join('|');
         const kept = bySetup.get(key) || [];
         kept.push(next);
         kept.sort((a, b) => b.score - a.score);
@@ -1567,16 +1602,24 @@ function buildSuggestedWorkoutOptions(focusArea, targetKeys, people, targetMins)
   const previous = () => plans.map(plan => new Set(plan.items.map(item => String(item.exercise.id))));
 
   // Uses two or more setup changes, or one if two can't work. Never zero.
-  const findVaried = minCovered => {
-    for (const maxShared of plans.length ? [0.5, 0.7] : [1]) {
-      for (const minChanges of [2, 1]) {
-        let best = null;
-        for (const pool of pools) {
-          const plan = searchPlan(pool, people, targetMins, { minChanges, maxShared, previous: previous() });
-          if (plan && (!best || plan.covered > best.covered)) best = plan;
-          if (best && best.covered === targetKeys.length) break;
+  // Equipment rules are relaxed one at a time, only when the catalog can't meet them.
+  const findVaried = (minCovered, needs) => {
+    const usedAttachments = new Set(plans.flatMap(plan => plan.items.map(item => item.exercise.attach)));
+    for (const need of [...needs, { attachments: 2 }, {}]) {
+      for (const maxShared of plans.length ? [0.5, 0.7] : [1]) {
+        for (const minChanges of [2, 1]) {
+          let best = null;
+          for (const pool of pools) {
+            // Skip searches that can't succeed.
+            if (!equipmentMet(pool, { ...need, lead: null }) ||
+                (need.lead && !pool.some(item => need.lead(item.exercise)))) continue;
+            const plan = searchPlan(pool, people, targetMins,
+              { minChanges, maxShared, previous: previous(), need, usedAttachments });
+            if (plan && (!best || plan.covered > best.covered)) best = plan;
+            if (best && best.covered === targetKeys.length) break;
+          }
+          if (best && best.covered >= minCovered) return best;
         }
-        if (best && best.covered >= minCovered) return best;
       }
     }
     return null;
@@ -1597,12 +1640,21 @@ function buildSuggestedWorkoutOptions(focusArea, targetKeys, people, targetMins)
     return best;
   };
 
-  const first = findVaried(0);
-  if (first) plans.push(first);
-  const second = first && findVaried(first.covered);
-  if (second) plans.push(second);
-  const third = findSameSetup() || (second && findVaried(first.covered));
-  if (third) plans.push(third);
+  // Only lead with a lift that directly trains a chosen muscle.
+  const leadNeeds = index => {
+    const lead = LEAD_LIFTS[focusArea]?.[index];
+    return lead && pools[0].some(item => lead(item.exercise)) ? [{ attachments: 2, lead }, { lead }] : [];
+  };
+  // A: barbell work. B: bench work. Either may open with a lead lift. C: another mix of equipment.
+  // D: one setup throughout, only when it works.
+  const minCovered = () => plans.length ? plans[0].covered : 0;
+  for (const needs of [[...leadNeeds(0), { attachments: 2, barbell: true }], [...leadNeeds(1), { attachments: 2, bench: true }], []]) {
+    const plan = findVaried(minCovered(), needs);
+    if (!plan) break;
+    plans.push(plan);
+  }
+  const sameSetup = findSameSetup();
+  if (sameSetup) plans.push(sameSetup);
   if (!plans.length) return { options: [], missingTargets: targetKeys };
 
   return {
@@ -1666,8 +1718,11 @@ function renderSuggestedWorkouts() {
         .map(key => ROUTINE_TARGET_LABELS[key] || key).map(escapeGymDetail).join(' · ');
       return `${setupChangeHtml(option.exercises[exerciseIndex - 1], exercise)}<div class="suggestion-row"><div><div class="suggestion-name">${exerciseIndex + 1}. ${escapeGymDetail(exercise.name)}</div><div class="suggestion-meta">${setup}</div><div class="suggestion-targets">Targets: ${targets}</div></div><div class="suggestion-prescription">${PLAN_SETS} sets${option.people === 2 ? ' each' : ''} · ${PLAN_REPS} reps${exercise.unilateral ? ' per side' : ''}</div></div>`;
     }).join('');
+    const equipment = [...new Set(option.exercises.map(exercise => exercise.attach))]
+      .concat([...new Set(option.exercises.filter(usesBench).map(exercise => exercise.bench))])
+      .concat(option.exercises.some(usesPulldownFrame) ? ['Pulldown frame'] : []);
     const changeLabel = option.changes ? `${option.changes} setup change${option.changes === 1 ? '' : 's'}` : 'Same setup throughout';
-    return `<section class="suggestion-option"><div class="suggestion-option-heading"><strong>Option ${label}</strong><span class="routine-focus-tag">About ${Math.round(option.minutes)} min · ${changeLabel}</span></div>${stretchHtml(option.exercises)}${warmupHtml(focusArea)}${rows}<div class="routine-actions"><button class="modal-cancel" type="button" onclick="saveSuggestedPlanAsRoutine(${index})">Save as starting routine</button><button class="quick-btn" type="button" onclick="saveSuggestedPlanAsRoutine(${index}, true)">Save &amp; send to Gym Monster</button></div></section>`;
+    return `<section class="suggestion-option"><div class="suggestion-option-heading"><strong>Option ${label}</strong><span class="routine-focus-tag">About ${Math.round(option.minutes)} min · ${changeLabel}</span></div><div class="suggestion-meta">Equipment: ${equipment.map(escapeGymDetail).join(' · ')}</div>${stretchHtml(option.exercises)}${warmupHtml(focusArea)}${rows}<div class="routine-actions"><button class="modal-cancel" type="button" onclick="saveSuggestedPlanAsRoutine(${index})">Save as starting routine</button><button class="quick-btn" type="button" onclick="saveSuggestedPlanAsRoutine(${index}, true)">Save &amp; send to Gym Monster</button></div></section>`;
   }).join('');
 }
 
