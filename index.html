@@ -1321,25 +1321,51 @@ function exercisesForTarget(targetKey) {
 
 function buildSuggestedWorkoutOptions(targetKeys) {
   const missingTargets = [];
-  const options = [0, 1].map(variant => {
+  const candidatesByTarget = new Map();
+  for (const targetKey of targetKeys) {
+    const candidates = exercisesForTarget(targetKey);
+    if (!candidates.length) {
+      missingTargets.push(targetKey);
+      continue;
+    }
+    candidatesByTarget.set(targetKey, candidates);
+  }
+
+  const selections = new Map(
+    [...candidatesByTarget].map(([targetKey, candidates]) => [targetKey, candidates[0]])
+  );
+  const buildOption = selectedExercises => {
     const exercises = new Map();
-    for (const targetKey of targetKeys) {
-      const candidates = exercisesForTarget(targetKey);
-      if (!candidates.length) {
-        missingTargets.push(targetKey);
-        continue;
-      }
-      const candidate = candidates[Math.min(variant, candidates.length - 1)];
+    for (const [targetKey, candidate] of selectedExercises) {
       const id = String(candidate.id);
       const entry = exercises.get(id) || { ...candidate, targets: [] };
       entry.targets.push(targetKey);
       exercises.set(id, entry);
     }
-    return { variant, exercises: [...exercises.values()] };
-  });
-  const unique = options.filter((option, index) => index === 0 ||
-    option.exercises.map(exercise => exercise.id).join(',') !== options[0].exercises.map(exercise => exercise.id).join(','));
-  return { options: unique, missingTargets: [...new Set(missingTargets)] };
+    return { exercises: [...exercises.values()] };
+  };
+
+  const options = [{ ...buildOption(selections), changedExerciseCount: 0 }];
+  for (const targetKey of targetKeys) {
+    const candidates = candidatesByTarget.get(targetKey);
+    if (!candidates || candidates.length < 2) continue;
+
+    const proposedSelections = new Map(selections);
+    proposedSelections.set(targetKey, candidates[1]);
+    const option = buildOption(proposedSelections);
+    const previousIds = new Set(options[options.length - 1].exercises.map(exercise => String(exercise.id)));
+    const optionIds = new Set(option.exercises.map(exercise => String(exercise.id)));
+    const removed = [...previousIds].filter(id => !optionIds.has(id));
+    const added = [...optionIds].filter(id => !previousIds.has(id));
+    if (removed.length > 1 || added.length > 1 || previousIds.size !== optionIds.size ||
+        (!removed.length && !added.length)) continue;
+
+    selections.clear();
+    proposedSelections.forEach((candidate, key) => selections.set(key, candidate));
+    options.push({ ...option, changedExerciseCount: Math.max(removed.length, added.length) });
+  }
+
+  return { options, missingTargets: [...new Set(missingTargets)] };
 }
 
 function renderSuggestedWorkouts() {
@@ -1359,8 +1385,12 @@ function renderSuggestedWorkouts() {
   const missingNote = missingTargets.length
     ? `<div class="empty-state" style="padding:10px">No catalog match for: ${missingTargets.map(key => escapeGymDetail(ROUTINE_TARGET_LABELS[key] || key)).join(', ')}</div>`
     : '';
-  content.innerHTML = missingNote + options.map((option, index) => {
+  const sequenceNote = '<div class="empty-state" style="padding:10px">Ordered options: each workout changes at most one exercise from the one above.</div>';
+  content.innerHTML = missingNote + sequenceNote + options.map((option, index) => {
     const label = String.fromCharCode(65 + index);
+    const changeLabel = option.changedExerciseCount
+      ? '1 exercise changed from previous option'
+      : 'Starting workout';
     const rows = option.exercises.map((exercise, exerciseIndex) => {
       const setup = [`Equipment: Speediance Gym Monster`, exercise.attach && `Attachment: ${exercise.attach}`,
         exercise.height !== null && exercise.height !== undefined && `Cable height: ${exercise.height}`,
@@ -1369,7 +1399,7 @@ function renderSuggestedWorkouts() {
       const targets = exercise.targets.map(key => ROUTINE_TARGET_LABELS[key] || key).map(escapeGymDetail).join(' · ');
       return `<div class="suggestion-row"><div><div class="suggestion-name">${exerciseIndex + 1}. ${escapeGymDetail(exercise.name)}</div><div class="suggestion-meta">${setup}</div><div class="suggestion-targets">Targets: ${targets}</div></div><div class="suggestion-prescription">3 sets · 10 reps</div></div>`;
     }).join('');
-    return `<section class="suggestion-option"><div class="suggestion-option-heading"><strong>Option ${label}</strong><span class="routine-focus-tag">${escapeGymDetail(document.getElementById('suggested-target-select').value)}</span></div>${rows}<button class="quick-btn" type="button" onclick="saveSuggestedPlanAsRoutine(${index})">Save as starting routine</button></section>`;
+    return `<section class="suggestion-option"><div class="suggestion-option-heading"><strong>Option ${label}</strong><span class="routine-focus-tag">${escapeGymDetail(changeLabel)}</span></div>${rows}<button class="quick-btn" type="button" onclick="saveSuggestedPlanAsRoutine(${index})">Save as starting routine</button></section>`;
   }).join('');
 }
 
