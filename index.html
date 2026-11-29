@@ -311,6 +311,7 @@ svg.ring-svg { transform: rotate(-90deg); }
 @media (max-width: 700px) { .routine-toolbar { grid-template-columns: 1fr; } .routine-catalog-row { grid-template-columns: 22px minmax(0, 1fr); } .routine-prescription { grid-column: 2; } }
 .plan-warmup { margin: 10px 0; padding: 10px 12px; background: var(--s2); border-radius: var(--radius-sm); font-size: 0.74rem; }
 .plan-warmup ol { margin: 6px 0 0 18px; color: var(--muted2); }
+.plan-stretch > div { margin-top: 4px; color: var(--muted2); }
 .plan-change { padding: 5px 0; color: var(--lime); font: 0.62rem 'JetBrains Mono', monospace; }
 .plan-change-bad { color: #ff7700; }
 .push-weights { max-height: 38vh; overflow-y: auto; }
@@ -575,7 +576,7 @@ svg.ring-svg { transform: rotate(-90deg); }
   <div class="page">
     <div class="card">
       <div class="card-accent-bar" style="background:var(--lime)"></div>
-      <div class="card-label">Workout Plans · v2026-11-29.2</div>
+      <div class="card-label">Workout Plans · v2026-11-29.3</div>
       <div class="plan-view-tabs" role="tablist" aria-label="Workout plan views">
         <button class="plan-view-tab active" id="plan-view-suggestions-tab" role="tab" aria-selected="true" onclick="switchPlanView('suggestions')">Suggestions</button>
         <button class="plan-view-tab" id="plan-view-routines-tab" role="tab" aria-selected="false" onclick="switchPlanView('routines')">My Routines</button>
@@ -584,7 +585,7 @@ svg.ring-svg { transform: rotate(-90deg); }
         <div class="plan-view-heading">
           <div>
             <div class="card-label" style="margin-bottom:5px">Suggested workout</div>
-            <div style="font-size:0.72rem;color:var(--muted2)">Choose the muscles to target. Workouts run 30–45 minutes with one setup change at a time.</div>
+            <div style="font-size:0.72rem;color:var(--muted2)">Choose the muscles to target. Workouts run 30–45 minutes, with at most one setup change between exercises.</div>
           </div>
           <div class="modal-field"><label class="modal-label" for="suggested-target-select">Target area</label>
             <select class="modal-select" id="suggested-target-select" onchange="loadSuggestedPlan()">
@@ -865,7 +866,7 @@ svg.ring-svg { transform: rotate(-90deg); }
       <div class="modal-field"><label class="modal-label" for="push-people-select">Who's training</label><select class="modal-select" id="push-people-select" onchange="updatePushSummary()"><option value="1">Just me</option><option value="2">Both of us, taking turns</option></select></div>
     </div>
     <div class="suggestion-meta" id="push-summary"></div>
-    <div class="suggestion-meta" style="margin:8px 0">Starting weight as the machine shows it, used for every set. 10 lb is a light placeholder, not a recommendation. The warm-up isn't sent, so do it first.</div>
+    <div class="suggestion-meta" style="margin:8px 0">Starting weight as the machine shows it, used for every set. 10 lb is a light placeholder, not a recommendation. The stretches and warm-up aren't sent, so do them first.</div>
     <div id="push-weights" class="push-weights"></div>
     <div id="push-status" role="status" style="margin-top:12px;font-size:0.76rem"></div>
     <div class="modal-actions">
@@ -922,6 +923,8 @@ let gmExerciseCatalog = [];
 let selectedRoutineId = null;
 let routineDraft = null;
 let generatedPlanOptions = [];
+let planSeen = new Map();          // exercise id -> times skipped with "Show different workouts"
+let recentExerciseIds = new Set(); // exercises logged in the last 14 days
 let activeSuggestionFocus = '';
 const ROUTINE_TARGET_LABELS = {
   chest_upper: 'Upper chest', chest_mid: 'Mid chest', chest_lower: 'Lower chest',
@@ -1261,10 +1264,15 @@ function renderMuscleMap() {
 async function loadRoutines() {
   const preview = document.getElementById('routine-preview');
   try {
-    const [routineRows, catalogData] = await Promise.all([
+    const [routineRows, catalogData, doneRows] = await Promise.all([
       api('/gm/routines'),
-      api('/gm/catalog')
+      api('/gm/catalog'),
+      api(`/gm/exercises/${userId}`).catch(() => [])
     ]);
+    const recentCutoff = Date.now() - 14 * 24 * 3600000;
+    recentExerciseIds = new Set((Array.isArray(doneRows) ? doneRows : [])
+      .filter(row => new Date(row.last_done).getTime() >= recentCutoff)
+      .map(row => String(row.exercise_id)));
     gmRoutines = routineRows || [];
     gmExerciseCatalog = catalogData?.exercises || [];
     if (!gmRoutines.some(routine => routine.id === selectedRoutineId)) selectedRoutineId = null;
@@ -1303,7 +1311,7 @@ function renderRoutinePicker() {
   }
 
   const catalogById = new Map(gmExerciseCatalog.map(exercise => [String(exercise.id), exercise]));
-  preview.innerHTML = `<div class="routine-preview-heading"><strong>${escapeGymDetail(routine.name)}</strong><span class="routine-focus-tag">${escapeGymDetail(routine.focus_area)} · about ${Math.round(estimateWorkoutMinutes(selectedRoutineWithSetup().exercises, planPeople()))} min</span></div>` + warmupHtml(routine.focus_area) +
+  preview.innerHTML = `<div class="routine-preview-heading"><strong>${escapeGymDetail(routine.name)}</strong><span class="routine-focus-tag">${escapeGymDetail(routine.focus_area)} · about ${Math.round(estimateWorkoutMinutes(selectedRoutineWithSetup().exercises, planPeople()))} min</span></div>` + stretchHtml(selectedRoutineWithSetup().exercises) + warmupHtml(routine.focus_area) +
     routine.exercises.map((exercise, index) => {
       const catalog = catalogById.get(String(exercise.id));
       const setup = catalog ? [`Equipment: Speediance Gym Monster`, catalog.attach && `Attachment: ${catalog.attach}`,
@@ -1377,6 +1385,21 @@ const WARMUPS = {
   Legs: ['Leg swings, both sides · 1 min', 'Bodyweight squats · 1 min', 'Glute bridges · 1 min'],
 };
 
+// Short holds before lifting; long ones can briefly reduce strength.
+const MUSCLE_STRETCHES = {
+  chest_upper: 'Doorway chest stretch', chest_mid: 'Doorway chest stretch', chest_lower: 'Doorway chest stretch',
+  delt_front: 'Hands clasped behind your back, gentle lift',
+  delt_side: 'Arm across your chest', delt_rear: 'Arm across your chest',
+  lats: 'Child’s pose, reaching to each side', mid_back: 'Hug yourself and round your upper back',
+  traps_upper: 'Gentle ear-to-shoulder neck stretch', lower_back: 'Lying knees to chest',
+  biceps: 'Straight arm on a wall, turning away', brachialis: 'Palm-up and palm-down wrist stretch',
+  forearms: 'Palm-up and palm-down wrist stretch', triceps: 'Overhead triceps stretch',
+  abs: 'Gentle cobra stretch', obliques: 'Standing side reach', hip_flexors: 'Half-kneeling hip flexor stretch',
+  glutes: 'Lying figure-four stretch', glute_med: 'Standing crossed-leg side lean',
+  hamstrings: 'Heel-forward hamstring stretch', quads: 'Standing quad stretch',
+  adductors: 'Side-lunge inner-thigh stretch', calves: 'Wall calf stretch',
+};
+
 function usesPulldownFrame(exercise) {
   return exercise.height === 'Pulldown frame' || FRAME_EXERCISE_IDS.has(String(exercise.id));
 }
@@ -1437,37 +1460,59 @@ function targetsHit(exercise, targetKeys, allowSecondary) {
   return targetKeys.filter(key => muscles.includes(key));
 }
 
-// Prefer standard lifts that mainly work the chosen muscles; one-sided moves are slow.
+// Training value comes first: stable lifts that can be loaded, aimed at the chosen muscles.
+// Setup changes cost no points here; they only take up workout time.
 function exerciseQuality({ exercise, targets }) {
   let score = 0;
   if (targets.length && !targets.includes((exercise.primary || [])[0])) score -= 12;
-  if (/reverse|narrow|close-grip|twist|alternating|cross/i.test(exercise.name)) score -= 5;
+  if (exercise.compound && (exercise.bench !== 'No bench' || ['Barbell', 'Exercise Belt'].includes(exercise.attach))) score += 8;
+  if (/reverse grip|reverse narrow|narrow|close-grip|twist|alternating|cross/i.test(exercise.name)) score -= 5;
+  if (/kneel|kneeing/i.test(exercise.name)) score -= 5;
+  if (/single-leg|^squat with|lunge with|plank/i.test(exercise.name)) score -= 6;
   if (exercise.unilateral) score -= 8;
   if (exercise.review) score -= 5;
   return score;
 }
 
-function countSetupChanges(items) {
-  return items.reduce((total, item, index) =>
-    total + (index ? setupChanges(items[index - 1].exercise, item.exercise).length : 0), 0);
+// Variety: skip what was just suggested, and rotate smaller exercises done recently.
+// Main lifts may repeat between weeks so their weight can keep going up.
+function varietyPenalty(exercise, previous) {
+  const id = String(exercise.id);
+  let penalty = 14 * previous.filter(ids => ids.has(id)).length;
+  penalty += (planSeen.get(id) || 0) * (exercise.compound ? 8 : 12);
+  if (!exercise.compound && recentExerciseIds.has(id)) penalty += 6;
+  return penalty;
 }
 
 // Beam search. Every step obeys the one-change rule, so every result does too.
-function searchPlan(pool, targetKeys, people, targetMins) {
+// minChanges/maxChanges: setup changes across the whole workout.
+// previous/maxShared: earlier options, and the share of exercises that may repeat from each one.
+function searchPlan(pool, people, targetMins, { minChanges = 0, maxChanges = Infinity, previous = [], maxShared = 1 } = {}) {
+  const baseScore = new Map(pool.map(item => [item, exerciseQuality(item) - varietyPenalty(item.exercise, previous)]));
   const stepScore = (state, item) => {
-    let score = exerciseQuality(item);
+    let score = baseScore.get(item);
     for (const key of item.targets) score += state.counts[key] ? -4 * (state.counts[key] - 1) : 30;
     if (!item.targets.length) score -= 12;
-    if (item.exercise.compound) score += state.items.length < 3 ? 6 : 3;
-    else if (!state.items.length) score -= 4;
-    // Don't go back to an attachment that was already put away.
     const last = state.items[state.items.length - 1];
+    if (item.exercise.compound) {
+      score += state.items.length < 3 ? 6 : 3;
+      // Big lifts go before smaller ones, while you're fresh.
+      if (last && !last.exercise.compound) score -= 8;
+    } else if (!last) {
+      score -= 10;
+    }
     if (last && last.exercise.attach !== item.exercise.attach &&
-        state.items.some(other => other.exercise.attach === item.exercise.attach)) score -= 12;
-    score -= 2 * state.items.filter(other => other.exercise.pattern === item.exercise.pattern).length;
+        state.items.some(other => other.exercise.attach === item.exercise.attach)) score -= 5;
+    for (const other of state.items) {
+      if (other.exercise.pattern !== item.exercise.pattern) continue;
+      // The same movement for the same muscle adds less than a new angle.
+      score -= (other.exercise.primary || [])[0] === (item.exercise.primary || [])[0] ? 10 : 3;
+    }
     return score;
   };
-  let beam = [{ items: [], counts: {}, covered: 0, score: 0, mins: 0 }];
+  const repeatsTooMuch = items => previous.some(ids =>
+    items.filter(item => ids.has(String(item.exercise.id))).length > Math.floor(items.length * maxShared));
+  let beam = [{ items: [], counts: {}, covered: 0, score: 0, mins: 0, changes: 0 }];
   let best = null;
   while (beam.length) {
     const bySetup = new Map();
@@ -1475,8 +1520,9 @@ function searchPlan(pool, targetKeys, people, targetMins) {
       const last = state.items[state.items.length - 1];
       for (const item of pool) {
         if (state.items.includes(item)) continue;
-        const changes = last ? setupChanges(last.exercise, item.exercise).length : 0;
-        if (changes > 1) continue;
+        const stepChanges = last ? setupChanges(last.exercise, item.exercise).length : 0;
+        const changes = state.changes + stepChanges;
+        if (stepChanges > 1 || changes > maxChanges) continue;
         const seconds = exerciseSeconds(item.exercise, people) +
           (last ? transitionSeconds(last.exercise, item.exercise) : SETUP_CHANGE_SECS);
         const mins = (last ? state.mins : WARMUP_MINS) + seconds / 60;
@@ -1484,15 +1530,15 @@ function searchPlan(pool, targetKeys, people, targetMins) {
         const counts = { ...state.counts };
         for (const key of item.targets) counts[key] = (counts[key] || 0) + 1;
         const next = { items: [...state.items, item], counts, covered: Object.keys(counts).length,
-          score: state.score + stepScore(state, item) - 4 * changes, mins };
-        if (mins >= PLAN_MIN_MINS) {
+          score: state.score + stepScore(state, item), mins, changes };
+        if (mins >= PLAN_MIN_MINS && changes >= minChanges) {
           const final = next.score - 5 * Math.abs(mins - targetMins);
-          if (!best || next.covered > best.covered || (next.covered === best.covered && final > best.final)) {
-            best = { ...next, final };
-          }
+          if ((!best || next.covered > best.covered || (next.covered === best.covered && final > best.final)) &&
+              !repeatsTooMuch(next.items)) best = { ...next, final };
         }
-        // Keep the best few for each setup and muscle mix so the search doesn't get stuck in one setup.
-        const key = [item.exercise.attach, item.exercise.height, item.exercise.bench, Object.keys(counts).sort()].join('|');
+        // Keep the best few for each setup, muscle mix and amount of change so the search stays varied.
+        const key = [item.exercise.attach, item.exercise.height, item.exercise.bench,
+          Math.min(changes, minChanges), Object.keys(counts).sort()].join('|');
         const kept = bySetup.get(key) || [];
         kept.push(next);
         kept.sort((a, b) => b.score - a.score);
@@ -1511,63 +1557,81 @@ function buildSuggestedWorkoutOptions(focusArea, targetKeys, people, targetMins)
     .map(exercise => ({ exercise, targets: targetsHit(exercise, targetKeys, allowSecondary) }))
     .filter(item => item.targets.length || accept(item.exercise));
   const focusKeys = ROUTINE_FOCUS_GROUPS[focusArea] || [];
-  // Widen the search only if the chosen muscles alone can't make a full workout.
+  // Widen the search only if the chosen muscles alone can't make a full, varied workout.
   const pools = [
-    () => makePool(false, () => false),
-    () => makePool(true, () => false),
-    () => makePool(true, exercise => targetsHit(exercise, focusKeys, false).length > 0),
+    makePool(false, () => false),
+    makePool(true, () => false),
+    makePool(true, exercise => targetsHit(exercise, focusKeys, false).length > 0),
   ];
-  let plan = null;
-  let pool = [];
-  for (const build of pools) {
-    const candidatePool = build();
-    const candidate = searchPlan(candidatePool, targetKeys, people, targetMins);
-    if (candidate && (!plan || candidate.covered > plan.covered)) {
-      plan = candidate;
-      pool = candidatePool;
-    }
-    if (plan && plan.covered === targetKeys.length) break;
-  }
-  if (!plan) return { options: [], missingTargets: targetKeys };
+  const plans = [];
+  const previous = () => plans.map(plan => new Set(plan.items.map(item => String(item.exercise.id))));
 
-  const covers = items => new Set(items.flatMap(item => item.targets)).size;
-  const toOption = (items, changed = '') => ({
-    exercises: items.map(item => ({ ...item.exercise, targets: item.targets })),
-    minutes: estimateWorkoutMinutes(items.map(item => item.exercise), people),
-    people,
-    changed,
-  });
-  const options = [toOption(plan.items)];
-  const used = new Set(plan.items);
-  const swapped = new Set();
-  let current = plan.items;
-  // Options B and C each swap one exercise from the option above, without breaking any rule.
-  while (options.length < 3) {
-    let best = null;
-    current.forEach((old, index) => {
-      if (swapped.has(index)) return;
-      for (const item of pool) {
-        if (used.has(item)) continue;
-        const before = current[index - 1];
-        const after = current[index + 1];
-        if (before && setupChanges(before.exercise, item.exercise).length > 1) continue;
-        if (after && setupChanges(item.exercise, after.exercise).length > 1) continue;
-        const items = current.map((entry, i) => i === index ? item : entry);
-        const mins = estimateWorkoutMinutes(items.map(entry => entry.exercise), people);
-        if (mins < PLAN_MIN_MINS || mins > PLAN_MAX_MINS || covers(items) < plan.covered) continue;
-        const score = old.targets.filter(key => item.targets.includes(key)).length * 5 +
-          (old.exercise.compound === item.exercise.compound ? 3 : 0) +
-          exerciseQuality(item) - 6 * countSetupChanges(items) - Math.abs(mins - targetMins);
-        if (!best || score > best.score) best = { items, item, old, index, score };
+  // Uses two or more setup changes, or one if two can't work. Never zero.
+  const findVaried = minCovered => {
+    for (const maxShared of plans.length ? [0.5, 0.7] : [1]) {
+      for (const minChanges of [2, 1]) {
+        let best = null;
+        for (const pool of pools) {
+          const plan = searchPlan(pool, people, targetMins, { minChanges, maxShared, previous: previous() });
+          if (plan && (!best || plan.covered > best.covered)) best = plan;
+          if (best && best.covered === targetKeys.length) break;
+        }
+        if (best && best.covered >= minCovered) return best;
       }
-    });
-    if (!best) break;
-    used.add(best.item);
-    swapped.add(best.index);
-    current = best.items;
-    options.push(toOption(current, `${best.old.exercise.name} → ${best.item.exercise.name}`));
-  }
-  return { options, missingTargets: targetKeys.filter(key => !plan.counts[key]) };
+    }
+    return null;
+  };
+  // One setup throughout, offered only if it directly trains every chosen muscle.
+  const findSameSetup = () => {
+    const bySetup = new Map();
+    for (const item of pools[0]) {
+      const key = [item.exercise.attach, item.exercise.height, item.exercise.bench, usesPulldownFrame(item.exercise)].join('|');
+      bySetup.set(key, [...(bySetup.get(key) || []), item]);
+    }
+    let best = null;
+    for (const pool of bySetup.values()) {
+      if (new Set(pool.flatMap(item => item.targets)).size < targetKeys.length) continue;
+      const plan = searchPlan(pool, people, targetMins, { maxChanges: 0, maxShared: 0.5, previous: previous() });
+      if (plan && plan.covered === targetKeys.length && (!best || plan.final > best.final)) best = plan;
+    }
+    return best;
+  };
+
+  const first = findVaried(0);
+  if (first) plans.push(first);
+  const second = first && findVaried(first.covered);
+  if (second) plans.push(second);
+  const third = findSameSetup() || (second && findVaried(first.covered));
+  if (third) plans.push(third);
+  if (!plans.length) return { options: [], missingTargets: targetKeys };
+
+  return {
+    options: plans.map(plan => ({
+      exercises: plan.items.map(item => ({ ...item.exercise, targets: item.targets })),
+      minutes: plan.mins,
+      changes: plan.changes,
+      people,
+    })),
+    missingTargets: targetKeys.filter(key => !plans[0].counts[key]),
+  };
+}
+
+function showDifferentWorkouts() {
+  const shown = new Set(generatedPlanOptions.flatMap(option => option.exercises.map(exercise => String(exercise.id))));
+  shown.forEach(id => planSeen.set(id, (planSeen.get(id) || 0) + 1));
+  renderSuggestedWorkouts();
+}
+
+function stretchHtml(exercises) {
+  const counts = new Map();
+  exercises.forEach(exercise => (exercise.primary || []).forEach(muscle => {
+    const stretch = MUSCLE_STRETCHES[muscle];
+    if (stretch) counts.set(stretch, (counts.get(stretch) || 0) + 1);
+  }));
+  // Most-used muscles first.
+  const stretches = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([stretch]) => stretch);
+  if (!stretches.length) return '';
+  return `<div class="plan-warmup plan-stretch"><strong>Stretch first · not counted in the workout time</strong><div>Ease in gently, hold 15–20 seconds per side, and stop if anything hurts.</div><ol>${stretches.map(stretch => `<li>${escapeGymDetail(stretch)}</li>`).join('')}</ol></div>`;
 }
 
 function renderSuggestedWorkouts() {
@@ -1590,7 +1654,7 @@ function renderSuggestedWorkouts() {
   const missingNote = missingTargets.length
     ? `<div class="empty-state" style="padding:10px">Left out to keep one setup change at a time within ${PLAN_MAX_MINS} minutes: ${missingTargets.map(key => escapeGymDetail(ROUTINE_TARGET_LABELS[key] || key)).join(', ')}</div>`
     : '';
-  const ruleNote = '<div class="empty-state" style="padding:10px">Between exercises, at most one thing changes: attachment, cable height or bench. Times are estimates and include the warm-up.</div>';
+  const ruleNote = '<div class="empty-state" style="padding:10px">Between exercises, at most one thing changes: attachment, cable height or bench. Times are estimates: they include the warm-up but not the stretches.</div><div class="routine-actions"><button class="quick-btn" type="button" onclick="showDifferentWorkouts()">Show different workouts</button></div>';
   content.innerHTML = missingNote + ruleNote + options.map((option, index) => {
     const label = String.fromCharCode(65 + index);
     const rows = option.exercises.map((exercise, exerciseIndex) => {
@@ -1602,8 +1666,8 @@ function renderSuggestedWorkouts() {
         .map(key => ROUTINE_TARGET_LABELS[key] || key).map(escapeGymDetail).join(' · ');
       return `${setupChangeHtml(option.exercises[exerciseIndex - 1], exercise)}<div class="suggestion-row"><div><div class="suggestion-name">${exerciseIndex + 1}. ${escapeGymDetail(exercise.name)}</div><div class="suggestion-meta">${setup}</div><div class="suggestion-targets">Targets: ${targets}</div></div><div class="suggestion-prescription">${PLAN_SETS} sets${option.people === 2 ? ' each' : ''} · ${PLAN_REPS} reps${exercise.unilateral ? ' per side' : ''}</div></div>`;
     }).join('');
-    const swapNote = option.changed ? `<div class="suggestion-meta">Swapped from the option above: ${escapeGymDetail(option.changed)}</div>` : '';
-    return `<section class="suggestion-option"><div class="suggestion-option-heading"><strong>Option ${label}</strong><span class="routine-focus-tag">About ${Math.round(option.minutes)} min</span></div>${swapNote}${warmupHtml(focusArea)}${rows}<div class="routine-actions"><button class="modal-cancel" type="button" onclick="saveSuggestedPlanAsRoutine(${index})">Save as starting routine</button><button class="quick-btn" type="button" onclick="saveSuggestedPlanAsRoutine(${index}, true)">Save &amp; send to Gym Monster</button></div></section>`;
+    const changeLabel = option.changes ? `${option.changes} setup change${option.changes === 1 ? '' : 's'}` : 'Same setup throughout';
+    return `<section class="suggestion-option"><div class="suggestion-option-heading"><strong>Option ${label}</strong><span class="routine-focus-tag">About ${Math.round(option.minutes)} min · ${changeLabel}</span></div>${stretchHtml(option.exercises)}${warmupHtml(focusArea)}${rows}<div class="routine-actions"><button class="modal-cancel" type="button" onclick="saveSuggestedPlanAsRoutine(${index})">Save as starting routine</button><button class="quick-btn" type="button" onclick="saveSuggestedPlanAsRoutine(${index}, true)">Save &amp; send to Gym Monster</button></div></section>`;
   }).join('');
 }
 
@@ -1730,9 +1794,13 @@ async function saveSuggestedPlanAsRoutine(optionIndex, thenSend = false) {
     exercise_id: Number(exercise.id), sets: PLAN_SETS, reps: PLAN_REPS, rest_secs: PLAN_REST_SECS,
     notes: exercise.targets.map(key => ROUTINE_TARGET_LABELS[key] || key).join(', ')
   }));
+  const baseName = `${focusArea} Option ${String.fromCharCode(65 + optionIndex)}`;
+  const takenNames = new Set(gmRoutines.map(routine => routine.name));
+  let name = baseName;
+  for (let n = 2; takenNames.has(name); n++) name = `${baseName} #${n}`;
   try {
     const saved = await api('/gm/routines', 'POST', {
-      name: `${focusArea} Option ${String.fromCharCode(65 + optionIndex)}`, focus_area: focusArea, exercises
+      name, focus_area: focusArea, exercises
     });
     selectedRoutineId = Number(saved.id);
     // Clear the filter so the new routine stays selected.
