@@ -282,6 +282,16 @@ svg.ring-svg { transform: rotate(-90deg); }
 .routine-prescription { display: flex; gap: 6px; align-items: center; color: var(--muted2); font: 0.62rem 'JetBrains Mono', monospace; }
 .routine-prescription input { width: 48px; padding: 6px 4px; text-align: center; }
 .routine-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.plan-view-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: 14px 0; }
+.plan-view-tab { padding: 9px 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted2); font: 700 0.72rem 'Syne', sans-serif; cursor: pointer; }
+.plan-view-tab.active { color: var(--lime); border-bottom-color: var(--lime); }
+.plan-view-panel[hidden] { display: none; }
+.suggestion-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 0; border-top: 1px solid var(--border); }
+.suggestion-name { font-size: 0.82rem; font-weight: 700; }
+.suggestion-meta { margin-top: 4px; color: var(--muted2); font: 0.64rem 'JetBrains Mono', monospace; }
+.suggestion-prescription { color: var(--text); font: 0.68rem 'JetBrains Mono', monospace; white-space: nowrap; }
+.plan-view-heading { display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+.plan-view-heading .modal-field { margin: 0; min-width: 220px; }
 @media (max-width: 700px) { .routine-toolbar { grid-template-columns: 1fr; } .routine-catalog-row { grid-template-columns: 22px minmax(0, 1fr); } .routine-prescription { grid-column: 2; } }
 .intensity-picker { display: flex; gap: 8px; }
 .int-btn { flex: 1; padding: 10px 0; border-radius: var(--radius-sm); border: 1px solid var(--border2); background: var(--s2); color: var(--muted2); font-family: 'Syne', sans-serif; font-size: 0.78rem; font-weight: 700; cursor: pointer; transition: all 0.15s; text-align: center; }
@@ -336,6 +346,7 @@ svg.ring-svg { transform: rotate(-90deg); }
   <div class="nav-logo">FITTRACK</div>
   <div class="nav-tabs">
     <div class="nav-tab active" onclick="switchTab('today')">Today</div>
+    <div class="nav-tab" onclick="switchTab('plans')">Plans</div>
     <div class="nav-tab" onclick="switchTab('dashboard')">Dashboard</div>
     <div class="nav-tab" onclick="switchTab('history')">History</div>
     <div class="nav-tab" onclick="switchTab('settings')">Settings</div>
@@ -367,26 +378,11 @@ svg.ring-svg { transform: rotate(-90deg); }
         </div>
       </div>
 
-      <!-- User-selected routines -->
-      <div class="card" id="routine-picker-card" style="grid-column:1/3">
+      <div class="card" id="today-routine-card" style="grid-column:1/3">
         <div class="card-accent-bar" style="background:var(--lime)"></div>
-        <div class="card-label">Routine Picker</div>
-        <div class="routine-toolbar">
-          <select class="modal-select" id="routine-focus-filter" onchange="renderRoutinePicker()">
-            <option value="">All focus areas</option>
-            <option>Chest</option><option>Back</option><option>Shoulders</option>
-            <option>Arms</option><option>Core</option><option>Legs</option>
-          </select>
-          <select class="modal-select" id="routine-picker-select" onchange="selectRoutine()">
-            <option value="">Choose a routine</option>
-          </select>
-          <button class="quick-btn" type="button" onclick="openRoutineEditor()">+ New Routine</button>
-        </div>
-        <div class="routine-preview" id="routine-preview"><div class="empty-state">Loading routines...</div></div>
-        <div class="routine-actions" id="routine-actions" style="display:none">
-          <button class="modal-cancel" type="button" onclick="openRoutineEditor(selectedRoutineId)">Edit</button>
-          <button class="modal-cancel" type="button" onclick="deleteSelectedRoutine()">Delete</button>
-        </div>
+        <div class="card-label">Selected Routine</div>
+        <div class="schedule-title" id="today-selected-routine" style="font-size:1.55rem">Choose a routine in Plans</div>
+        <button class="quick-btn" type="button" onclick="switchTab('plans')">Open Plans</button>
       </div>
 
       <!-- Water -->
@@ -548,6 +544,55 @@ svg.ring-svg { transform: rotate(-90deg); }
         </div>
       </div>
 
+    </div>
+  </div>
+</div>
+
+<!-- ═══ PLANS TAB ══════════════════════════════════ -->
+<div class="tab-panel" id="tab-plans" style="display:none">
+  <div class="page">
+    <div class="card">
+      <div class="card-accent-bar" style="background:var(--lime)"></div>
+      <div class="card-label">Workout Plans</div>
+      <div class="plan-view-tabs" role="tablist" aria-label="Workout plan views">
+        <button class="plan-view-tab active" id="plan-view-suggestions-tab" role="tab" aria-selected="true" onclick="switchPlanView('suggestions')">Suggestions</button>
+        <button class="plan-view-tab" id="plan-view-routines-tab" role="tab" aria-selected="false" onclick="switchPlanView('routines')">My Routines</button>
+      </div>
+      <section class="plan-view-panel" id="plan-suggestions-view">
+        <div class="plan-view-heading">
+          <div>
+            <div class="card-label" style="margin-bottom:5px">Suggested workout</div>
+            <div style="font-size:0.72rem;color:var(--muted2)">Use the recommendation as-is, or make it your own.</div>
+          </div>
+          <div class="modal-field"><label class="modal-label" for="suggested-target-select">Target area</label>
+            <select class="modal-select" id="suggested-target-select" onchange="loadSuggestedPlan()">
+              <option value="">Most overdue suggestion</option>
+              <option value="chest">Chest</option><option value="back">Back</option>
+              <option value="legs">Legs</option><option value="shoulders_arms">Shoulders &amp; Arms</option>
+            </select>
+          </div>
+        </div>
+        <div id="suggested-plan-content"><div class="empty-state">Loading suggestions...</div></div>
+        <div class="routine-actions"><button class="quick-btn" type="button" id="customize-suggestion-btn" onclick="customizeSuggestedPlan()" disabled>Customize as a routine</button></div>
+      </section>
+      <section class="plan-view-panel" id="plan-routines-view" hidden>
+        <div class="routine-toolbar">
+          <select class="modal-select" id="routine-focus-filter" onchange="renderRoutinePicker()">
+            <option value="">All focus areas</option>
+            <option>Chest</option><option>Back</option><option>Shoulders</option>
+            <option>Shoulders &amp; Arms</option><option>Arms</option><option>Core</option><option>Legs</option>
+          </select>
+          <select class="modal-select" id="routine-picker-select" onchange="selectRoutine()">
+            <option value="">Choose a routine</option>
+          </select>
+          <button class="quick-btn" type="button" onclick="openRoutineEditor()">+ New Routine</button>
+        </div>
+        <div class="routine-preview" id="routine-preview"><div class="empty-state">Loading routines...</div></div>
+        <div class="routine-actions" id="routine-actions" style="display:none">
+          <button class="modal-cancel" type="button" onclick="openRoutineEditor(selectedRoutineId)">Edit</button>
+          <button class="modal-cancel" type="button" onclick="deleteSelectedRoutine()">Delete</button>
+        </div>
+      </section>
     </div>
   </div>
 </div>
@@ -767,7 +812,7 @@ svg.ring-svg { transform: rotate(-90deg); }
       <div class="modal-field"><label class="modal-label" for="routine-name">Routine name</label><input class="modal-input" id="routine-name" maxlength="100" placeholder="Upper-body strength"></div>
       <div class="modal-field"><label class="modal-label" for="routine-editor-focus">Focus area</label>
         <select class="modal-select" id="routine-editor-focus" onchange="renderRoutineCatalog()">
-          <option>Chest</option><option>Back</option><option>Shoulders</option><option>Arms</option><option>Core</option><option>Legs</option>
+          <option>Chest</option><option>Back</option><option>Shoulders</option><option>Shoulders &amp; Arms</option><option>Arms</option><option>Core</option><option>Legs</option>
         </select>
       </div>
     </div>
@@ -805,10 +850,12 @@ let gmRoutines = [];
 let gmExerciseCatalog = [];
 let selectedRoutineId = null;
 let routineDraft = null;
+let suggestedPlanData = null;
 const ROUTINE_FOCUS_GROUPS = {
   Chest: ['chest_upper', 'chest_mid', 'chest_lower'],
   Back: ['lats', 'mid_back', 'traps_upper', 'lower_back'],
   Shoulders: ['delt_front', 'delt_side', 'delt_rear'],
+  'Shoulders & Arms': ['delt_front', 'delt_side', 'delt_rear', 'biceps', 'brachialis', 'triceps', 'forearms'],
   Arms: ['biceps', 'brachialis', 'triceps', 'forearms'],
   Core: ['abs', 'obliques', 'hip_flexors'],
   Legs: ['glutes', 'glute_med', 'hamstrings', 'quads', 'adductors', 'calves'],
@@ -998,7 +1045,7 @@ async function loadDashboard() {
     if (!dashData) return;
     renderTodayDynamic();
     renderMuscleMap();
-    await loadRoutines();
+    await Promise.all([loadRoutines(), loadSuggestedPlan()]);
     renderDashboard();
     renderHeatmap();
     renderWorkoutsTable();
@@ -1169,10 +1216,7 @@ function renderRoutinePicker() {
   actions.style.display = routine ? 'flex' : 'none';
   if (!routine) {
     preview.innerHTML = '<div class="empty-state">Choose a saved routine or create one for a muscle focus.</div>';
-    document.getElementById('today-schedule-title').textContent = 'CHOOSE A ROUTINE';
-    document.getElementById('today-schedule-meta').innerHTML = '<span class="eq-tag eq-gym">Gym Monster</span>';
-    document.getElementById('wk-equipment').value = 'gym_monster';
-    document.getElementById('wk-focus').value = '';
+    document.getElementById('today-selected-routine').textContent = 'Choose a routine in Plans';
     return;
   }
 
@@ -1184,6 +1228,7 @@ function renderRoutinePicker() {
       return `<div class="routine-preview-row"><div><div class="routine-preview-name">${index + 1}. ${escapeGymDetail(exercise.name)}</div><div class="routine-preview-setup">${setup}</div></div><div class="routine-preview-prescription">${exercise.sets} × ${exercise.reps} · ${exercise.rest_secs}s rest</div></div>`;
     }).join('');
 
+  document.getElementById('today-selected-routine').textContent = `${routine.name} · ${routine.focus_area}`;
   document.getElementById('today-schedule-title').textContent = routine.name.toUpperCase();
   document.getElementById('today-schedule-meta').innerHTML = `<span class="eq-tag eq-gym">Gym Monster</span><span class="eq-tag eq-rest">${escapeGymDetail(routine.focus_area)}</span>`;
   document.getElementById('wk-equipment').value = 'gym_monster';
@@ -1196,17 +1241,75 @@ function selectRoutine() {
   renderRoutinePicker();
 }
 
-function openRoutineEditor(routineId = null) {
+async function loadSuggestedPlan() {
+  const content = document.getElementById('suggested-plan-content');
+  if (!content) return;
+  const target = document.getElementById('suggested-target-select').value;
+  const query = target ? `?day_key=${encodeURIComponent(target)}` : '';
+  content.innerHTML = '<div class="empty-state">Loading suggestions...</div>';
+  try {
+    suggestedPlanData = await api(`/plan/suggested/${userId}${query}`);
+    renderSuggestedPlan(suggestedPlanData);
+  } catch (error) {
+    suggestedPlanData = null;
+    document.getElementById('customize-suggestion-btn').disabled = true;
+    content.innerHTML = '<div class="empty-state">Could not load suggestions. Check that the API is updated.</div>';
+    console.error('loadSuggestedPlan error:', error);
+  }
+}
+
+function renderSuggestedPlan(data) {
+  const content = document.getElementById('suggested-plan-content');
+  const customizeButton = document.getElementById('customize-suggestion-btn');
+  if (!content) return;
+  const exercises = data?.exercises || [];
+  customizeButton.disabled = !exercises.length;
+  if (!exercises.length) {
+    content.innerHTML = `<div class="empty-state">${escapeGymDetail(data?.error || 'No suggested exercises for this target yet.')}</div>`;
+    return;
+  }
+  const title = data.plan_day?.label || data.suggested_day_key;
+  const variant = data.plan_day?.variant ? ` · Variant ${data.plan_day.variant}` : '';
+  content.innerHTML = `<div class="routine-preview-heading"><strong>${escapeGymDetail(title)}${escapeGymDetail(variant)}</strong><span class="routine-focus-tag">${escapeGymDetail(data.suggested_day_key.replace('_', ' & '))}</span></div>` +
+    exercises.map((exercise, index) => `<div class="suggestion-row"><div><div class="suggestion-name">${index + 1}. ${escapeGymDetail(exercise.name)}</div><div class="suggestion-meta">${escapeGymDetail(exercise.muscle_groups || '')}</div></div><div class="suggestion-prescription">${escapeGymDetail(exercise.sets_reps || '')}</div></div>`).join('');
+}
+
+function switchPlanView(view) {
+  const showSuggestions = view === 'suggestions';
+  document.getElementById('plan-suggestions-view').hidden = !showSuggestions;
+  document.getElementById('plan-routines-view').hidden = showSuggestions;
+  document.getElementById('plan-view-suggestions-tab').classList.toggle('active', showSuggestions);
+  document.getElementById('plan-view-routines-tab').classList.toggle('active', !showSuggestions);
+  document.getElementById('plan-view-suggestions-tab').setAttribute('aria-selected', String(showSuggestions));
+  document.getElementById('plan-view-routines-tab').setAttribute('aria-selected', String(!showSuggestions));
+  if (!showSuggestions) renderRoutinePicker();
+}
+
+function customizeSuggestedPlan() {
+  if (!suggestedPlanData?.exercises?.length) return;
+  const dayKey = suggestedPlanData.suggested_day_key;
+  const focusArea = dayKey === 'shoulders_arms' ? 'Shoulders & Arms' : dayKey[0].toUpperCase() + dayKey.slice(1);
+  const title = suggestedPlanData.plan_day?.label || focusArea;
+  openRoutineEditor(null, suggestedPlanData.exercises, focusArea, `${title} Custom`);
+}
+
+function openRoutineEditor(routineId = null, seedExercises = null, seedFocusArea = null, seedName = '') {
   const routine = gmRoutines.find(item => item.id === routineId);
+  const sourceExercises = routine?.exercises || seedExercises || [];
+  const catalogByName = new Map(gmExerciseCatalog.map(exercise => [exercise.name.trim().toLowerCase(), exercise]));
   routineDraft = {
     id: routine?.id || null,
-    exercises: Object.fromEntries((routine?.exercises || []).map(exercise => [String(exercise.id), {
-      sets: exercise.sets, reps: exercise.reps, rest_secs: exercise.rest_secs, notes: exercise.notes || ''
-    }]))
+    exercises: Object.fromEntries(sourceExercises.flatMap(exercise => {
+      const catalog = routine ? { id: exercise.id } : catalogByName.get(exercise.name?.trim().toLowerCase());
+      if (!catalog) return [];
+      return [[String(catalog.id), {
+      sets: exercise.sets || 3, reps: exercise.reps || 10, rest_secs: exercise.rest_secs ?? 60, notes: exercise.notes || ''
+      }]];
+    }))
   };
   document.getElementById('routine-editor-title').textContent = routine ? 'EDIT ROUTINE' : 'NEW ROUTINE';
-  document.getElementById('routine-name').value = routine?.name || '';
-  document.getElementById('routine-editor-focus').value = routine?.focus_area || 'Chest';
+  document.getElementById('routine-name').value = routine?.name || seedName;
+  document.getElementById('routine-editor-focus').value = routine?.focus_area || seedFocusArea || 'Chest';
   document.getElementById('routine-exercise-search').value = '';
   renderRoutineCatalog();
   openModal('routine-editor-modal');
@@ -1723,6 +1826,7 @@ function switchTab(tab) {
   panel.style.display = 'block'; panel.classList.add('active');
   if (tab === 'history') loadHistory();
   if (tab === 'settings') loadSettings();
+  if (tab === 'plans') loadSuggestedPlan();
 }
 
 // ─────────────────────────────────────────────────────
