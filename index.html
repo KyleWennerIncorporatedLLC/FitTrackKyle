@@ -237,6 +237,16 @@ svg.ring-svg { transform: rotate(-90deg); }
 /* ─── HISTORY ─────────────────────────────────────── */
 .history-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .history-filters { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+.split-session { padding: 14px 0; border-top: 1px solid var(--border); }
+.split-session-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.split-session-title { font-size: 0.8rem; font-weight: 700; }
+.split-mode-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.split-mode-controls .modal-select { width: auto; min-width: 190px; padding: 7px 10px; font-size: 0.72rem; }
+.split-set-table { overflow-x: auto; margin-top: 10px; }
+.split-set-table table { width: 100%; border-collapse: collapse; min-width: 560px; }
+.split-set-table th { padding: 6px 8px; text-align: left; color: var(--muted); font-size: 0.58rem; text-transform: uppercase; }
+.split-set-table td { padding: 7px 8px; border-top: 1px solid var(--border); font-size: 0.68rem; }
+.split-set-owner .modal-select { min-width: 130px; padding: 6px 8px; font-size: 0.68rem; }
 .filter-btn { padding: 6px 14px; border-radius: 20px; border: 1px solid var(--border2); background: transparent; color: var(--muted2); font-family: 'Syne', sans-serif; font-size: 0.72rem; font-weight: 700; cursor: pointer; transition: all 0.2s; text-transform: uppercase; letter-spacing: 0.5px; }
 .filter-btn.active { background: var(--lime-dim); color: var(--lime); border-color: rgba(200,255,87,0.3); }
 
@@ -292,6 +302,12 @@ svg.ring-svg { transform: rotate(-90deg); }
 .suggestion-prescription { color: var(--text); font: 0.68rem 'JetBrains Mono', monospace; white-space: nowrap; }
 .plan-view-heading { display: flex; justify-content: space-between; align-items: end; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
 .plan-view-heading .modal-field { margin: 0; min-width: 220px; }
+.target-subareas { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
+.target-subarea { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid var(--border2); border-radius: 6px; color: var(--text); font-size: 0.72rem; }
+.target-subarea input { accent-color: var(--lime); }
+.suggestion-option { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 12px; }
+.suggestion-option-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 5px; }
+.suggestion-targets { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 4px; color: var(--muted2); font: 0.62rem 'JetBrains Mono', monospace; }
 @media (max-width: 700px) { .routine-toolbar { grid-template-columns: 1fr; } .routine-catalog-row { grid-template-columns: 22px minmax(0, 1fr); } .routine-prescription { grid-column: 2; } }
 .intensity-picker { display: flex; gap: 8px; }
 .int-btn { flex: 1; padding: 10px 0; border-radius: var(--radius-sm); border: 1px solid var(--border2); background: var(--s2); color: var(--muted2); font-family: 'Syne', sans-serif; font-size: 0.78rem; font-weight: 700; cursor: pointer; transition: all 0.15s; text-align: center; }
@@ -562,18 +578,19 @@ svg.ring-svg { transform: rotate(-90deg); }
         <div class="plan-view-heading">
           <div>
             <div class="card-label" style="margin-bottom:5px">Suggested workout</div>
-            <div style="font-size:0.72rem;color:var(--muted2)">Use the recommendation as-is, or make it your own.</div>
+            <div style="font-size:0.72rem;color:var(--muted2)">Choose the muscles to target and compare two catalog-based options.</div>
           </div>
           <div class="modal-field"><label class="modal-label" for="suggested-target-select">Target area</label>
             <select class="modal-select" id="suggested-target-select" onchange="loadSuggestedPlan()">
-              <option value="">Most overdue suggestion</option>
-              <option value="chest">Chest</option><option value="back">Back</option>
-              <option value="legs">Legs</option><option value="shoulders_arms">Shoulders &amp; Arms</option>
+              <option value="">Choose a focus area</option>
+              <option>Chest</option><option>Back</option><option>Shoulders</option>
+              <option>Arms</option><option>Shoulders &amp; Arms</option><option>Core</option><option>Legs</option>
             </select>
           </div>
+          <button class="quick-btn" type="button" onclick="openManualRoutineBuilder()">Build Manually</button>
         </div>
-        <div id="suggested-plan-content"><div class="empty-state">Loading suggestions...</div></div>
-        <div class="routine-actions"><button class="quick-btn" type="button" id="customize-suggestion-btn" onclick="saveSuggestedPlanAsRoutine()" disabled>Save as starting routine</button></div>
+        <div id="suggested-target-subareas" class="target-subareas"></div>
+        <div id="suggested-plan-content"><div class="empty-state">Choose a focus area to see workout options.</div></div>
       </section>
       <section class="plan-view-panel" id="plan-routines-view" hidden>
         <div class="routine-toolbar">
@@ -709,6 +726,10 @@ svg.ring-svg { transform: rotate(-90deg); }
       <button class="filter-btn" onclick="filterHistory('peloton', this)">Peloton</button>
       <button class="filter-btn" onclick="filterHistory('gym_monster', this)">Gym Monster</button>
       <button class="filter-btn" onclick="filterHistory('walking', this)">Walking</button>
+    </div>
+    <div class="card" style="grid-column:1/-1;margin-bottom:16px">
+      <div class="card-label">Shared Gym Monster Sessions</div>
+      <div id="team-split-review-list"><div class="empty-state" style="padding:16px">Loading shared sessions...</div></div>
     </div>
     <div class="history-grid">
       <div class="card" style="grid-column:1/-1">
@@ -858,12 +879,23 @@ let dashData = null;
 let selectedIntensity = 3;
 let waterOz = 0;
 let allWorkouts = [];
+let sharedGymSessions = [];
 let currentFilter = 'all';
 let gmRoutines = [];
 let gmExerciseCatalog = [];
 let selectedRoutineId = null;
 let routineDraft = null;
-let suggestedPlanData = null;
+let generatedPlanOptions = [];
+let activeSuggestionFocus = '';
+const ROUTINE_TARGET_LABELS = {
+  chest_upper: 'Upper chest', chest_mid: 'Mid chest', chest_lower: 'Lower chest',
+  lats: 'Lats', mid_back: 'Mid back', traps_upper: 'Upper traps', lower_back: 'Lower back',
+  delt_front: 'Front delts', delt_side: 'Side delts', delt_rear: 'Rear delts',
+  biceps: 'Biceps', brachialis: 'Brachialis', triceps: 'Triceps', forearms: 'Forearms',
+  abs: 'Abs', obliques: 'Obliques', hip_flexors: 'Hip flexors',
+  glutes: 'Glutes', glute_med: 'Glute medius', hamstrings: 'Hamstrings',
+  quads: 'Quads', adductors: 'Adductors', calves: 'Calves',
+};
 const ROUTINE_FOCUS_GROUPS = {
   Chest: ['chest_upper', 'chest_mid', 'chest_lower'],
   Back: ['lats', 'mid_back', 'traps_upper', 'lower_back'],
@@ -1058,7 +1090,8 @@ async function loadDashboard() {
     if (!dashData) return;
     renderTodayDynamic();
     renderMuscleMap();
-    await Promise.all([loadRoutines(), loadSuggestedPlan()]);
+    await loadRoutines();
+    loadSuggestedPlan();
     renderDashboard();
     renderHeatmap();
     renderWorkoutsTable();
@@ -1237,7 +1270,10 @@ function renderRoutinePicker() {
   preview.innerHTML = `<div class="routine-preview-heading"><strong>${escapeGymDetail(routine.name)}</strong><span class="routine-focus-tag">${escapeGymDetail(routine.focus_area)}</span></div>` +
     routine.exercises.map((exercise, index) => {
       const catalog = catalogById.get(String(exercise.id));
-      const setup = catalog ? [catalog.attach, catalog.height, catalog.bench].filter(Boolean).map(escapeGymDetail).join(' · ') : '';
+      const setup = catalog ? [`Equipment: Speediance Gym Monster`, catalog.attach && `Attachment: ${catalog.attach}`,
+        catalog.height !== null && catalog.height !== undefined && `Cable height: ${catalog.height}`,
+        catalog.bench && `Bench: ${catalog.bench}`, catalog.unilateral && 'Single side']
+        .filter(Boolean).map(escapeGymDetail).join(' · ') : '';
       return `<div class="routine-preview-row"><div><div class="routine-preview-name">${index + 1}. ${escapeGymDetail(exercise.name)}</div><div class="routine-preview-setup">${setup}</div></div><div class="routine-preview-prescription">${exercise.sets} × ${exercise.reps} · ${exercise.rest_secs}s rest</div></div>`;
     }).join('');
 
@@ -1254,37 +1290,87 @@ function selectRoutine() {
   renderRoutinePicker();
 }
 
-async function loadSuggestedPlan() {
+function loadSuggestedPlan() {
   const content = document.getElementById('suggested-plan-content');
   if (!content) return;
-  const target = document.getElementById('suggested-target-select').value;
-  const query = target ? `?day_key=${encodeURIComponent(target)}` : '';
-  content.innerHTML = '<div class="empty-state">Loading suggestions...</div>';
-  try {
-    suggestedPlanData = await api(`/plan/suggested/${userId}${query}`);
-    renderSuggestedPlan(suggestedPlanData);
-  } catch (error) {
-    suggestedPlanData = null;
-    document.getElementById('customize-suggestion-btn').disabled = true;
-    content.innerHTML = '<div class="empty-state">Could not load suggestions. Check that the API is updated.</div>';
-    console.error('loadSuggestedPlan error:', error);
-  }
-}
-
-function renderSuggestedPlan(data) {
-  const content = document.getElementById('suggested-plan-content');
-  const customizeButton = document.getElementById('customize-suggestion-btn');
-  if (!content) return;
-  const exercises = data?.exercises || [];
-  customizeButton.disabled = !exercises.length;
-  if (!exercises.length) {
-    content.innerHTML = `<div class="empty-state">${escapeGymDetail(data?.error || 'No suggested exercises for this target yet.')}</div>`;
+  const focusArea = document.getElementById('suggested-target-select').value;
+  const subareas = document.getElementById('suggested-target-subareas');
+  if (!focusArea) {
+    activeSuggestionFocus = '';
+    generatedPlanOptions = [];
+    subareas.innerHTML = '';
+    content.innerHTML = '<div class="empty-state">Choose a focus area to see workout options.</div>';
     return;
   }
-  const title = data.plan_day?.label || data.suggested_day_key;
-  const variant = data.plan_day?.variant ? ` · Variant ${data.plan_day.variant}` : '';
-  content.innerHTML = `<div class="routine-preview-heading"><strong>${escapeGymDetail(title)}${escapeGymDetail(variant)}</strong><span class="routine-focus-tag">${escapeGymDetail(data.suggested_day_key.replace('_', ' & '))}</span></div>` +
-    exercises.map((exercise, index) => `<div class="suggestion-row"><div><div class="suggestion-name">${index + 1}. ${escapeGymDetail(exercise.name)}</div><div class="suggestion-meta">${escapeGymDetail(exercise.muscle_groups || '')}</div></div><div class="suggestion-prescription">${escapeGymDetail(exercise.sets_reps || '')}</div></div>`).join('');
+  const previous = activeSuggestionFocus === focusArea
+    ? new Set([...subareas.querySelectorAll('input:checked')].map(input => input.value))
+    : new Set(ROUTINE_FOCUS_GROUPS[focusArea] || []);
+  activeSuggestionFocus = focusArea;
+  const targetKeys = ROUTINE_FOCUS_GROUPS[focusArea] || [];
+  subareas.innerHTML = targetKeys.map(key =>
+    `<label class="target-subarea"><input type="checkbox" value="${key}" ${previous.has(key) ? 'checked' : ''} onchange="renderSuggestedWorkouts()">${ROUTINE_TARGET_LABELS[key] || escapeGymDetail(key)}</label>`
+  ).join('');
+  renderSuggestedWorkouts();
+}
+
+function exercisesForTarget(targetKey) {
+  const primary = gmExerciseCatalog.filter(exercise => (exercise.primary || []).includes(targetKey));
+  const matches = primary.length ? primary : gmExerciseCatalog.filter(exercise => (exercise.secondary || []).includes(targetKey));
+  return matches.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function buildSuggestedWorkoutOptions(targetKeys) {
+  const missingTargets = [];
+  const options = [0, 1].map(variant => {
+    const exercises = new Map();
+    for (const targetKey of targetKeys) {
+      const candidates = exercisesForTarget(targetKey);
+      if (!candidates.length) {
+        missingTargets.push(targetKey);
+        continue;
+      }
+      const candidate = candidates[Math.min(variant, candidates.length - 1)];
+      const id = String(candidate.id);
+      const entry = exercises.get(id) || { ...candidate, targets: [] };
+      entry.targets.push(targetKey);
+      exercises.set(id, entry);
+    }
+    return { variant, exercises: [...exercises.values()] };
+  });
+  const unique = options.filter((option, index) => index === 0 ||
+    option.exercises.map(exercise => exercise.id).join(',') !== options[0].exercises.map(exercise => exercise.id).join(','));
+  return { options: unique, missingTargets: [...new Set(missingTargets)] };
+}
+
+function renderSuggestedWorkouts() {
+  const content = document.getElementById('suggested-plan-content');
+  const targetKeys = [...document.querySelectorAll('#suggested-target-subareas input:checked')].map(input => input.value);
+  generatedPlanOptions = [];
+  if (!targetKeys.length) {
+    content.innerHTML = '<div class="empty-state">Choose at least one target muscle.</div>';
+    return;
+  }
+  const { options, missingTargets } = buildSuggestedWorkoutOptions(targetKeys);
+  generatedPlanOptions = options;
+  if (!options.some(option => option.exercises.length)) {
+    content.innerHTML = '<div class="empty-state">No catalog exercises are tagged for these target muscles.</div>';
+    return;
+  }
+  const missingNote = missingTargets.length
+    ? `<div class="empty-state" style="padding:10px">No catalog match for: ${missingTargets.map(key => escapeGymDetail(ROUTINE_TARGET_LABELS[key] || key)).join(', ')}</div>`
+    : '';
+  content.innerHTML = missingNote + options.map((option, index) => {
+    const label = String.fromCharCode(65 + index);
+    const rows = option.exercises.map((exercise, exerciseIndex) => {
+      const setup = [`Equipment: Speediance Gym Monster`, exercise.attach && `Attachment: ${exercise.attach}`,
+        exercise.height !== null && exercise.height !== undefined && `Cable height: ${exercise.height}`,
+        exercise.bench && `Bench: ${exercise.bench}`, exercise.unilateral && 'Single side']
+        .filter(Boolean).map(escapeGymDetail).join(' · ');
+      const targets = exercise.targets.map(key => ROUTINE_TARGET_LABELS[key] || key).map(escapeGymDetail).join(' · ');
+      return `<div class="suggestion-row"><div><div class="suggestion-name">${exerciseIndex + 1}. ${escapeGymDetail(exercise.name)}</div><div class="suggestion-meta">${setup}</div><div class="suggestion-targets">Targets: ${targets}</div></div><div class="suggestion-prescription">3 sets · 10 reps</div></div>`;
+    }).join('');
+    return `<section class="suggestion-option"><div class="suggestion-option-heading"><strong>Option ${label}</strong><span class="routine-focus-tag">${escapeGymDetail(document.getElementById('suggested-target-select').value)}</span></div>${rows}<button class="quick-btn" type="button" onclick="saveSuggestedPlanAsRoutine(${index})">Save as starting routine</button></section>`;
+  }).join('');
 }
 
 function switchPlanView(view) {
@@ -1298,26 +1384,19 @@ function switchPlanView(view) {
   if (!showSuggestions) renderRoutinePicker();
 }
 
-async function saveSuggestedPlanAsRoutine() {
-  if (!suggestedPlanData?.exercises?.length) return;
-  const dayKey = suggestedPlanData.suggested_day_key;
-  const focusArea = dayKey === 'shoulders_arms' ? 'Shoulders & Arms' : dayKey[0].toUpperCase() + dayKey.slice(1);
-  const title = suggestedPlanData.plan_day?.label || focusArea;
-  const catalogByName = new Map(gmExerciseCatalog.map(exercise => [exercise.name.trim().toLowerCase(), exercise]));
-  const exercises = suggestedPlanData.exercises.flatMap(exercise => {
-    const catalog = catalogByName.get(exercise.name.trim().toLowerCase());
-    if (!catalog) return [];
-    const match = String(exercise.sets_reps || '').match(/(\d+)\s*[x×]\s*(\d+)/i);
-    return [{ exercise_id: Number(catalog.id), sets: match ? Number(match[1]) : 3,
-      reps: match ? Number(match[2]) : 10, rest_secs: 60, notes: null }];
-  });
-  if (!exercises.length) {
-    showToast('No suggested exercises matched the Gym Monster catalog');
+async function saveSuggestedPlanAsRoutine(optionIndex) {
+  const option = generatedPlanOptions[optionIndex];
+  const focusArea = document.getElementById('suggested-target-select').value;
+  if (!option || !focusArea) {
     return;
   }
+  const exercises = option.exercises.map(exercise => ({
+    exercise_id: Number(exercise.id), sets: 3, reps: 10, rest_secs: 60,
+    notes: exercise.targets.map(key => ROUTINE_TARGET_LABELS[key] || key).join(', ')
+  }));
   try {
     const saved = await api('/gm/routines', 'POST', {
-      name: `${title} Starting Plan`, focus_area: focusArea, exercises
+      name: `${focusArea} Option ${String.fromCharCode(65 + optionIndex)}`, focus_area: focusArea, exercises
     });
     selectedRoutineId = Number(saved.id);
     await loadRoutines();
@@ -1329,12 +1408,23 @@ async function saveSuggestedPlanAsRoutine() {
   }
 }
 
-function openRoutineEditor(routineId = null, seedExercises = null, seedFocusArea = null, seedName = '') {
+function openManualRoutineBuilder() {
+  const focusArea = document.getElementById('suggested-target-select').value;
+  if (!focusArea) {
+    showToast('Choose a focus area first');
+    return;
+  }
+  const targetKeys = [...document.querySelectorAll('#suggested-target-subareas input:checked')].map(input => input.value);
+  openRoutineEditor(null, [], focusArea, `${focusArea} Starting Plan`, targetKeys);
+}
+
+function openRoutineEditor(routineId = null, seedExercises = null, seedFocusArea = null, seedName = '', seedTargetKeys = []) {
   const routine = gmRoutines.find(item => item.id === routineId);
   const sourceExercises = routine?.exercises || seedExercises || [];
   const catalogByName = new Map(gmExerciseCatalog.map(exercise => [exercise.name.trim().toLowerCase(), exercise]));
   routineDraft = {
     id: routine?.id || null,
+    targetKeys: routine ? [] : seedTargetKeys,
     order: sourceExercises.flatMap(exercise => {
       const catalog = routine ? { id: exercise.id } : catalogByName.get(exercise.name?.trim().toLowerCase());
       return catalog ? [String(catalog.id)] : [];
@@ -1360,16 +1450,22 @@ function renderRoutineCatalog() {
   if (!list || !routineDraft) return;
   const focusArea = document.getElementById('routine-editor-focus').value;
   const query = document.getElementById('routine-exercise-search').value.trim().toLowerCase();
+  const targetKeys = new Set(routineDraft.targetKeys || []);
   const exercises = gmExerciseCatalog.filter(exercise => {
     const muscles = [...(exercise.primary || []), ...(exercise.secondary || [])];
     const text = `${exercise.name} ${muscles.join(' ')}`.toLowerCase();
-    return routineMatchesFocus(exercise, focusArea) && (!query || text.includes(query));
+    const matchesTargets = !targetKeys.size || muscles.some(muscle => targetKeys.has(muscle));
+    return routineMatchesFocus(exercise, focusArea) && matchesTargets && (!query || text.includes(query));
   });
   list.innerHTML = exercises.length ? exercises.map(exercise => {
     const id = String(exercise.id);
     const settings = routineDraft.exercises[id];
     const muscles = [...(exercise.primary || []), ...(exercise.secondary || [])].map(muscle => escapeGymDetail(muscle.replaceAll('_', ' '))).join(' · ');
-    return `<div class="routine-catalog-row"><input type="checkbox" aria-label="Add ${escapeGymDetail(exercise.name)}" ${settings ? 'checked' : ''} ${routineDraft.id ? 'disabled' : ''} onchange="toggleRoutineExercise('${escapeGymDetail(id)}', this.checked)"><div><div class="routine-catalog-name">${escapeGymDetail(exercise.name)}</div><div class="routine-catalog-muscles">${muscles}</div></div>${settings ? `<div class="routine-prescription"><input class="modal-input" type="number" min="1" max="10" aria-label="Sets" value="${settings.sets}" onchange="updateRoutinePrescription('${escapeGymDetail(id)}','sets',this.value)">sets<input class="modal-input" type="number" min="1" max="50" aria-label="Reps" value="${settings.reps}" onchange="updateRoutinePrescription('${escapeGymDetail(id)}','reps',this.value)">reps<input class="modal-input" type="number" min="0" max="600" step="15" aria-label="Rest seconds" value="${settings.rest_secs}" onchange="updateRoutinePrescription('${escapeGymDetail(id)}','rest_secs',this.value)">sec</div>` : '<span class="routine-catalog-muscles">Select</span>'}</div>`;
+    const setup = [`Equipment: Speediance Gym Monster`, exercise.attach && `Attachment: ${exercise.attach}`,
+      exercise.height !== null && exercise.height !== undefined && `Cable height: ${exercise.height}`,
+      exercise.bench && `Bench: ${exercise.bench}`, exercise.unilateral && 'Single side']
+      .filter(Boolean).map(escapeGymDetail).join(' · ');
+    return `<div class="routine-catalog-row"><input type="checkbox" aria-label="Add ${escapeGymDetail(exercise.name)}" ${settings ? 'checked' : ''} ${routineDraft.id ? 'disabled' : ''} onchange="toggleRoutineExercise('${escapeGymDetail(id)}', this.checked)"><div><div class="routine-catalog-name">${escapeGymDetail(exercise.name)}</div><div class="routine-catalog-muscles">Targets: ${muscles}</div><div class="routine-catalog-muscles">${setup}</div></div>${settings ? `<div class="routine-prescription"><span>3 sets</span><input class="modal-input" type="number" min="1" max="50" aria-label="Reps" value="${settings.reps}" onchange="updateRoutinePrescription('${escapeGymDetail(id)}','reps',this.value)">reps<input class="modal-input" type="number" min="0" max="600" step="15" aria-label="Rest seconds" value="${settings.rest_secs}" onchange="updateRoutinePrescription('${escapeGymDetail(id)}','rest_secs',this.value)">sec</div>` : '<span class="routine-catalog-muscles">Select</span>'}</div>`;
   }).join('') : '<div class="empty-state">No catalog exercises match this focus and search.</div>';
 }
 
@@ -1387,7 +1483,7 @@ function toggleRoutineExercise(exerciseId, selected) {
 function updateRoutinePrescription(exerciseId, field, rawValue) {
   const value = Number.parseInt(rawValue, 10);
   if (!Number.isFinite(value)) return;
-  const limits = { sets: [1, 10], reps: [1, 50], rest_secs: [0, 600] };
+  const limits = { reps: [1, 50], rest_secs: [0, 600] };
   routineDraft.exercises[exerciseId][field] = Math.max(limits[field][0], Math.min(limits[field][1], value));
 }
 
@@ -1766,7 +1862,80 @@ async function loadHistory() {
     const data = await api(`/workouts/${userId}?limit=50`);
     allWorkouts = data || [];
     renderHistoryTable(allWorkouts);
+    await loadTeamSplitReview();
   } catch(e) { console.error('History load error:', e); }
+}
+
+async function loadTeamSplitReview() {
+  const container = document.getElementById('team-split-review-list');
+  if (!container) return;
+  try {
+    const sessions = await api(`/gm/sessions?user_id=${userId}&days=90`);
+    sharedGymSessions = (sessions || []).filter(session => session.account === 'team');
+    renderTeamSplitReview();
+  } catch (error) {
+    container.innerHTML = '<div class="empty-state" style="padding:16px">Split review is unavailable. Check that the updated Gym Monster API is deployed.</div>';
+    console.error('Team split review error:', error);
+  }
+}
+
+function renderTeamSplitReview() {
+  const container = document.getElementById('team-split-review-list');
+  if (!container) return;
+  if (!sharedGymSessions.length) {
+    container.innerHTML = '<div class="empty-state" style="padding:16px">No shared Gym Monster sessions found in the last 90 days.</div>';
+    return;
+  }
+  container.innerHTML = sharedGymSessions.map(session => {
+    const participants = session.participants || [];
+    const first = participants[0]?.name || 'Person A';
+    const second = participants[1]?.name || 'Person B';
+    const modes = [
+      ['alternate', `Alternate · ${first} first`], ['alternate_rev', `Alternate · ${second} first`],
+      ['sides', 'Split left/right handles'], ['a_only', `${first} only`], ['b_only', `${second} only`],
+    ];
+    const modeOptions = modes.map(([value, label]) =>
+      `<option value="${value}" ${session.assign_mode === value ? 'selected' : ''}>${escapeGymDetail(label)}</option>`
+    ).join('');
+    const rows = (session.sets || []).map(set => {
+      const ownerOptions = (set.user_id == null ? '<option value="" selected>Unassigned</option>' : '') +
+        participants.map(person => `<option value="${person.user_id}" ${Number(set.user_id) === Number(person.user_id) ? 'selected' : ''}>${escapeGymDetail(person.name)}</option>`).join('');
+      const side = set.side === 1 ? ' · Left' : set.side === 2 ? ' · Right' : '';
+      const work = set.time_secs ? `${set.time_secs}s` : `${set.reps ?? '—'} reps`;
+      const weight = set.weight == null ? '—' : `${Number(set.weight).toFixed(1)} lb`;
+      return `<tr><td>${escapeGymDetail(set.exercise_name)}${side}</td><td>${set.set_index}</td><td>${work}</td><td>${weight}</td><td>${escapeGymDetail(set.user_name || 'Unassigned')}</td><td class="split-set-owner"><select class="modal-select" aria-label="Set ${set.id} owner" onchange="reassignTeamSet(${set.id}, this.value)">${ownerOptions}</select></td></tr>`;
+    }).join('');
+    return `<article class="split-session"><div class="split-session-head"><div><div class="split-session-title">${fmtDate(session.started_at)} · ${escapeGymDetail(session.title || 'Gym Monster')}</div><div class="routine-preview-setup">${session.sets?.length || 0} assigned set rows</div></div><div class="split-mode-controls"><select class="modal-select" id="split-mode-${session.id}" aria-label="Split mode for ${escapeGymDetail(session.title || 'session')}">${modeOptions}</select><button class="quick-btn" type="button" onclick="applyTeamSplit(${session.id})">Apply mode</button></div></div><details><summary>Review sets and participants</summary><div class="split-set-table"><table><thead><tr><th>Exercise</th><th>Set</th><th>Work</th><th>Weight</th><th>Assigned</th><th>Reassign</th></tr></thead><tbody>${rows}</tbody></table></div></details></article>`;
+  }).join('');
+}
+
+async function applyTeamSplit(sessionId) {
+  const session = sharedGymSessions.find(item => Number(item.id) === Number(sessionId));
+  const mode = document.getElementById(`split-mode-${sessionId}`)?.value;
+  if (!session || !mode || mode === session.assign_mode) return;
+  if (!confirm('Changing the split mode clears individual set corrections for this session. Continue?')) return;
+  try {
+    await api(`/gm/sessions/${sessionId}/assign`, 'POST', { mode });
+    await loadHistory();
+    await loadDashboard();
+    showToast('Session split updated');
+  } catch (error) {
+    console.error('Apply team split error:', error);
+    showToast('Could not update session split');
+  }
+}
+
+async function reassignTeamSet(setId, userIdValue) {
+  if (!userIdValue) return;
+  try {
+    await api(`/gm/sets/${setId}`, 'PATCH', { user_id: Number(userIdValue) });
+    await loadHistory();
+    await loadDashboard();
+    showToast('Set assignment updated');
+  } catch (error) {
+    console.error('Set reassignment error:', error);
+    showToast('Could not reassign set');
+  }
 }
 
 function renderHistoryTable(workouts) {
