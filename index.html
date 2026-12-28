@@ -288,6 +288,14 @@ svg.ring-svg { transform: rotate(-90deg); }
 @media (max-width: 700px) { .routine-toolbar { grid-template-columns: 1fr; } .routine-catalog-row { grid-template-columns: 22px minmax(0, 1fr); } .routine-prescription { grid-column: 2; } }
 .plan-warmup { margin: 10px 0; padding: 10px 12px; background: var(--s2); border-radius: var(--radius-sm); font-size: 0.74rem; }
 .plan-warmup ol { margin: 6px 0 0 18px; color: var(--muted2); }
+.focus-ranking-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.focus-rank { display: flex; flex-direction: column; gap: 3px; padding: 10px; text-align: left; color: var(--text); background: var(--s2); border: 1px solid var(--border2); border-radius: var(--radius-sm); cursor: pointer; font: 0.74rem 'Syne', sans-serif; }
+.focus-rank.active { border-color: var(--lime); }
+.focus-status, .focus-detail { font: 0.62rem 'JetBrains Mono', monospace; }
+.focus-detail { color: var(--muted2); }
+.focus-status-ready { color: #22cc44; }
+.focus-status-partly-tired { color: #ff8800; }
+.focus-status-tired { color: #ff5555; }
 .plan-stretch > div { margin-top: 4px; color: var(--muted2); }
 .plan-change { padding: 5px 0; color: var(--lime); font: 0.62rem 'JetBrains Mono', monospace; }
 .plan-change-bad { color: #ff7700; }
@@ -550,7 +558,7 @@ svg.ring-svg { transform: rotate(-90deg); }
   <div class="page">
     <div class="card">
       <div class="card-accent-bar" style="background:var(--lime)"></div>
-      <div class="card-label">Workout Plans · v2026-11-29.4</div>
+      <div class="card-label">Workout Plans · v2026-12-28.1</div>
       <div class="plan-view-tabs" role="tablist" aria-label="Workout plan views">
         <button class="plan-view-tab active" id="plan-view-suggestions-tab" role="tab" aria-selected="true" onclick="switchPlanView('suggestions')">Suggestions</button>
         <button class="plan-view-tab" id="plan-view-routines-tab" role="tab" aria-selected="false" onclick="switchPlanView('routines')">My Routines</button>
@@ -574,12 +582,13 @@ svg.ring-svg { transform: rotate(-90deg); }
             </select>
           </div>
           <div class="modal-field"><label class="modal-label" for="suggested-people-select">Who's training</label>
-            <select class="modal-select" id="suggested-people-select" onchange="renderSuggestedWorkouts(); renderRoutinePicker()">
+            <select class="modal-select" id="suggested-people-select" onchange="changePlanPeople()">
               <option value="1">Just me</option><option value="2">Both of us, taking turns</option>
             </select>
           </div>
           <button class="quick-btn" type="button" onclick="openManualRoutineBuilder()">Build Manually</button>
         </div>
+        <div id="focus-ranking"></div>
         <div id="suggested-target-subareas" class="target-subareas"></div>
         <div id="suggested-plan-content"><div class="empty-state">Choose a focus area to see workout options.</div></div>
       </section>
@@ -884,6 +893,7 @@ let selectedRoutineId = null;
 let routineDraft = null;
 let generatedPlanOptions = [];
 let planSeen = new Map();          // exercise id -> times skipped with "Show different workouts"
+let gmReadiness = null;            // muscle fatigue from /gm/readiness
 let recentExerciseIds = new Set(); // exercises logged in the last 14 days
 let activeSuggestionFocus = '';
 const ROUTINE_TARGET_LABELS = {
@@ -1276,6 +1286,7 @@ async function loadRoutines() {
     gmExerciseCatalog = catalogData?.exercises || [];
     if (!gmRoutines.some(routine => routine.id === selectedRoutineId)) selectedRoutineId = null;
     renderRoutinePicker();
+    renderFocusRanking();
   } catch (error) {
     if (preview) preview.innerHTML = '<div class="empty-state">Routine library unavailable. Apply the Gym Monster migration and load its catalog.</div>';
     console.error('loadRoutines error:', error);
@@ -1337,6 +1348,7 @@ function selectRoutine() {
 function loadSuggestedPlan() {
   const content = document.getElementById('suggested-plan-content');
   if (!content) return;
+  renderFocusRanking();
   const focusArea = document.getElementById('suggested-target-select').value;
   const subareas = document.getElementById('suggested-target-subareas');
   if (!focusArea) {
@@ -1352,9 +1364,121 @@ function loadSuggestedPlan() {
   activeSuggestionFocus = focusArea;
   const targetKeys = ROUTINE_FOCUS_GROUPS[focusArea] || [];
   subareas.innerHTML = targetKeys.map(key =>
-    `<label class="target-subarea"><input type="checkbox" value="${key}" ${previous.has(key) ? 'checked' : ''} onchange="renderSuggestedWorkouts()">${ROUTINE_TARGET_LABELS[key] || escapeGymDetail(key)}</label>`
+    `<label class="target-subarea"><input type="checkbox" value="${key}" ${previous.has(key) ? 'checked' : ''} onchange="renderSuggestedWorkouts()">${ROUTINE_TARGET_LABELS[key] || escapeGymDetail(key)}${muscleFatigue(key) >= FATIGUE_RECOVERING ? ` · ${fatigueLabel(muscleFatigue(key)).toLowerCase()}` : ''}</label>`
   ).join('');
   renderSuggestedWorkouts();
+}
+
+// ── Recovery ─────────────────────────────────────────
+// Fatigue is in effective sets still being recovered from (see readiness() in gm_core.py).
+const FATIGUE_TIRED = 3;      // about three hard sets left to recover from
+const FATIGUE_RECOVERING = 1;
+const FATIGUE_FULL = 6;       // counts as fully tired when scoring exercises
+const FATIGUE_WEIGHT = 50;    // strong enough to outweigh the bonus for a big lift
+
+async function refreshReadiness() {
+  try {
+    gmReadiness = await api(`/gm/readiness/${userId}`);
+  } catch (error) {
+    // Without it, the planner still works; it just ignores recovery.
+    gmReadiness = null;
+    console.error('refreshReadiness error:', error);
+  }
+}
+
+// When training together, plan around whoever is more tired.
+function readinessPeople() {
+  if (!gmReadiness?.me) return [];
+  return planPeople() === 2 && gmReadiness.partner ? [gmReadiness.me, gmReadiness.partner] : [gmReadiness.me];
+}
+
+function muscleFatigue(muscle) {
+  return Math.max(0, ...readinessPeople().map(person => person.muscles?.[muscle]?.load || 0));
+}
+
+function fatigueLabel(load) {
+  return load >= FATIGUE_TIRED ? 'Tired' : load >= FATIGUE_RECOVERING ? 'Recovering' : 'Ready';
+}
+
+// Muscles you didn't choose cost the full amount; chosen ones cost half, since you asked for them.
+function fatiguePenalty(exercise, targetKeys) {
+  const cost = (muscles, role) => (muscles || []).reduce((sum, muscle) => sum +
+    Math.min(1, muscleFatigue(muscle) / FATIGUE_FULL) * role * (targetKeys.includes(muscle) ? 0.5 : 1), 0);
+  return Math.min(40, FATIGUE_WEIGHT * (cost(exercise.primary, 1) + cost(exercise.secondary, 0.4)));
+}
+
+// Ranks focus areas by the tiredness of every muscle their exercises use, helpers included.
+function rankFocusAreas() {
+  const people = readinessPeople();
+  return Object.entries(ROUTINE_FOCUS_GROUPS).map(([area, targets]) => {
+    let work = 0, tiredWork = 0;
+    for (const target of targets) {
+      // Average each target separately so muscles with many exercises don't dominate.
+      const exercises = gmExerciseCatalog.filter(exercise => (exercise.primary || []).includes(target));
+      for (const exercise of exercises) {
+        for (const [muscles, role] of [[exercise.primary, 1], [exercise.secondary, 0.4]]) {
+          for (const muscle of muscles || []) {
+            work += role / exercises.length;
+            tiredWork += role / exercises.length * muscleFatigue(muscle);
+          }
+        }
+      }
+    }
+    const fatigue = work ? tiredWork / work : 0;
+    const hours = people.flatMap(person => targets.map(target => person.muscles?.[target]?.hours_since_direct))
+      .filter(value => value !== null && value !== undefined);
+    const days = hours.length ? Math.min(...hours) / 24 : null;
+    const tired = targets.filter(target => muscleFatigue(target) >= FATIGUE_TIRED);
+    const status = tired.length === targets.length || fatigue >= FATIGUE_TIRED ? 'Tired'
+      : tired.length || fatigue >= FATIGUE_RECOVERING ? 'Partly tired' : 'Ready';
+    return { area, fatigue, days, tired, status };
+  }).sort((a, b) => {
+    const order = ['Ready', 'Partly tired', 'Tired'];
+    return order.indexOf(a.status) - order.indexOf(b.status) ||
+      (a.status === 'Ready' ? (b.days ?? 99) - (a.days ?? 99) : a.fatigue - b.fatigue) ||
+      ROUTINE_FOCUS_GROUPS[b.area].length - ROUTINE_FOCUS_GROUPS[a.area].length;
+  });
+}
+
+function renderFocusRanking() {
+  const box = document.getElementById('focus-ranking');
+  if (!box) return;
+  const people = readinessPeople();
+  if (!people.length || !gmExerciseCatalog.length) { box.innerHTML = ''; return; }
+  const selected = document.getElementById('suggested-target-select').value;
+  const missing = people.some(person => !person.last_session);
+  const note = missing
+    ? `No synced Gym Monster workouts in the last 30 days${people.length > 1 ? ' for one of you' : ''}, so ${people.length > 1 ? 'their' : 'your'} muscles count as rested.`
+    : 'Based on synced Gym Monster sets only.';
+  box.innerHTML = `<div class="card-label" style="margin-bottom:6px">What to train next${people.length > 1 ? ' · both of you' : ''}</div><div class="focus-ranking-list">${
+    rankFocusAreas().map(item => {
+      const when = item.days === null ? 'Nothing synced in 30 days' : item.days < 1 ? 'Trained in the last day'
+        : `Trained ${Math.floor(item.days)} day${Math.floor(item.days) === 1 ? '' : 's'} ago`;
+      const detail = item.tired.length ? `Tired: ${item.tired.map(key => ROUTINE_TARGET_LABELS[key] || key).join(', ')}` : when;
+      return `<button type="button" class="focus-rank${item.area === selected ? ' active' : ''}" aria-pressed="${item.area === selected}" data-area="${escapeGymDetail(item.area)}" onclick="chooseFocus(this.dataset.area)"><strong>${escapeGymDetail(item.area)}</strong><span class="focus-status focus-status-${item.status.toLowerCase().replace(' ', '-')}">${item.status}</span><span class="focus-detail">${escapeGymDetail(detail)}</span></button>`;
+    }).join('')}</div><div class="focus-detail" style="margin-top:6px">${note}</div>`;
+}
+
+function chooseFocus(area) {
+  document.getElementById('suggested-target-select').value = area;
+  loadSuggestedPlan();
+}
+
+function changePlanPeople() {
+  loadSuggestedPlan();
+  renderRoutinePicker();
+}
+
+// Which tired muscles a suggested workout still uses.
+function tiredOverlapHtml(exercises) {
+  if (!readinessPeople().length) return '';
+  const counts = new Map();
+  exercises.forEach(exercise => new Set([...(exercise.primary || []), ...(exercise.secondary || [])]).forEach(muscle => {
+    if (muscleFatigue(muscle) >= FATIGUE_TIRED) counts.set(muscle, (counts.get(muscle) || 0) + 1);
+  }));
+  if (!counts.size) return '<div class="suggestion-meta">No tired muscles used</div>';
+  return `<div class="suggestion-meta focus-status-partly-tired">Still uses tired muscles: ${[...counts].sort((a, b) => b[1] - a[1])
+    .map(([muscle, count]) => `${escapeGymDetail(ROUTINE_TARGET_LABELS[muscle] || muscle)} (${count} of ${exercises.length} exercises)`).join(', ')}</div>`;
 }
 
 // ── Planner rules ────────────────────────────────────
@@ -1514,8 +1638,9 @@ function varietyPenalty(exercise, previous) {
 // previous/maxShared: earlier options, and the share of exercises that may repeat from each one.
 // need: required equipment (see equipmentMet). usedAttachments: attachments in earlier options.
 function searchPlan(pool, people, targetMins, { minChanges = 0, maxChanges = Infinity, previous = [], maxShared = 1,
-  need = {}, usedAttachments = new Set() } = {}) {
-  const baseScore = new Map(pool.map(item => [item, exerciseQuality(item) - varietyPenalty(item.exercise, previous)]));
+  need = {}, usedAttachments = new Set(), targetKeys = [] } = {}) {
+  const baseScore = new Map(pool.map(item => [item, exerciseQuality(item) -
+    varietyPenalty(item.exercise, previous) - fatiguePenalty(item.exercise, targetKeys)]));
   const stepScore = (state, item) => {
     let score = baseScore.get(item);
     for (const key of item.targets) score += state.counts[key] ? -4 * (state.counts[key] - 1) : 30;
@@ -1613,7 +1738,7 @@ function buildSuggestedWorkoutOptions(focusArea, targetKeys, people, targetMins)
             if (!equipmentMet(pool, { ...need, lead: null }) ||
                 (need.lead && !pool.some(item => need.lead(item.exercise)))) continue;
             const plan = searchPlan(pool, people, targetMins,
-              { minChanges, maxShared, previous: previous(), need, usedAttachments });
+              { minChanges, maxShared, previous: previous(), need, usedAttachments, targetKeys });
             if (plan && (!best || plan.covered > best.covered)) best = plan;
             if (best && best.covered === targetKeys.length) break;
           }
@@ -1633,7 +1758,7 @@ function buildSuggestedWorkoutOptions(focusArea, targetKeys, people, targetMins)
     let best = null;
     for (const pool of bySetup.values()) {
       if (new Set(pool.flatMap(item => item.targets)).size < targetKeys.length) continue;
-      const plan = searchPlan(pool, people, targetMins, { maxChanges: 0, maxShared: 0.5, previous: previous() });
+      const plan = searchPlan(pool, people, targetMins, { maxChanges: 0, maxShared: 0.5, previous: previous(), targetKeys });
       if (plan && plan.covered === targetKeys.length && (!best || plan.final > best.final)) best = plan;
     }
     return best;
@@ -1721,7 +1846,7 @@ function renderSuggestedWorkouts() {
       .concat([...new Set(option.exercises.filter(usesBench).map(exercise => exercise.bench))])
       .concat(option.exercises.some(usesPulldownFrame) ? ['Pulldown frame'] : []);
     const changeLabel = option.changes ? `${option.changes} setup change${option.changes === 1 ? '' : 's'}` : 'Same setup throughout';
-    return `<section class="suggestion-option"><div class="suggestion-option-heading"><strong>Option ${label}</strong><span class="routine-focus-tag">About ${Math.round(option.minutes)} min · ${changeLabel}</span></div><div class="suggestion-meta">Equipment: ${equipment.map(escapeGymDetail).join(' · ')}</div>${stretchHtml(option.exercises)}${warmupHtml(focusArea)}${rows}<div class="routine-actions"><button class="modal-cancel" type="button" onclick="saveSuggestedPlanAsRoutine(${index})">Save as starting routine</button><button class="quick-btn" type="button" onclick="saveSuggestedPlanAsRoutine(${index}, true)">Save &amp; send to Gym Monster</button></div></section>`;
+    return `<section class="suggestion-option"><div class="suggestion-option-heading"><strong>Option ${label}</strong><span class="routine-focus-tag">About ${Math.round(option.minutes)} min · ${changeLabel}</span></div><div class="suggestion-meta">Equipment: ${equipment.map(escapeGymDetail).join(' · ')}</div>${tiredOverlapHtml(option.exercises)}${stretchHtml(option.exercises)}${warmupHtml(focusArea)}${rows}<div class="routine-actions"><button class="modal-cancel" type="button" onclick="saveSuggestedPlanAsRoutine(${index})">Save as starting routine</button><button class="quick-btn" type="button" onclick="saveSuggestedPlanAsRoutine(${index}, true)">Save &amp; send to Gym Monster</button></div></section>`;
   }).join('');
 }
 
@@ -2514,7 +2639,7 @@ function switchTab(tab) {
   const panel = document.getElementById(`tab-${tab}`);
   panel.style.display = 'block'; panel.classList.add('active');
   if (tab === 'history') loadHistory();
-  if (tab === 'plans') loadSuggestedPlan();
+  if (tab === 'plans') refreshReadiness().then(loadSuggestedPlan);
 }
 
 // ─────────────────────────────────────────────────────
