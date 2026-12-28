@@ -771,7 +771,9 @@ svg.ring-svg { transform: rotate(-90deg); }
         <div class="card-label">Manual Sync</div>
         <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center">
           <button class="complete-btn" onclick="syncPeloton()" id="peloton-sync-btn">🚴 Sync Peloton Now</button>
+          <button class="complete-btn" style="background:var(--orange);box-shadow:0 4px 20px rgba(255,112,67,0.3)" onclick="syncGymMonster()" id="gm-sync-btn">🏋 Sync Gym Monster Now</button>
           <span id="peloton-sync-status" style="font-family:'JetBrains Mono',monospace;font-size:0.75rem;color:var(--muted2)"></span>
+          <span id="gm-sync-status" role="status" style="font-family:'JetBrains Mono',monospace;font-size:0.75rem;color:var(--muted2)"></span>
         </div>
       </div>
 
@@ -2509,6 +2511,28 @@ async function syncPeloton() {
     showToast('Peloton sync started');
     setTimeout(async () => { await loadDashboard(); status.textContent = 'Sync complete'; btn.disabled = false; btn.textContent = '🚴 Sync Peloton Now'; }, 30000);
   } catch(e) { status.textContent = 'Sync failed'; status.style.color = 'var(--orange)'; btn.disabled = false; btn.textContent = '🚴 Sync Peloton Now'; showToast('Sync failed'); }
+}
+
+async function syncGymMonster() {
+  const btn = document.getElementById('gm-sync-btn');
+  const status = document.getElementById('gm-sync-status');
+  btn.disabled = true; btn.textContent = '⏳ Syncing...'; status.textContent = '';
+  try {
+    const result = await api('/admin/sync-speediance?days=7', 'POST', null, 120000);
+    if (!result) return;
+    status.textContent = result.imported ? `${result.imported} new workout${result.imported === 1 ? '' : 's'} added` : 'No new workouts found';
+    status.style.color = 'var(--lime)';
+    if (result.imported) await loadDashboard();
+  } catch (error) {
+    let message = 'Sync failed';
+    try {
+      const { detail } = JSON.parse(error.message);
+      if (typeof detail === 'string') message = detail;
+    } catch {}
+    status.textContent = message; status.style.color = 'var(--orange)';
+  } finally {
+    btn.disabled = false; btn.textContent = '🏋 Sync Gym Monster Now';
+  }
 }
 
 async function loadVitaminSettings() {
