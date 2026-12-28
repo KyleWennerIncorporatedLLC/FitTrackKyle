@@ -123,29 +123,6 @@ nav { position: sticky; top: 0; z-index: 200; display: flex; align-items: center
 .quick-btn { padding: 8px 16px; border-radius: 20px; border: 1px solid var(--border2); background: var(--s2); color: var(--text); font-family: 'Syne', sans-serif; font-size: 0.78rem; font-weight: 700; cursor: pointer; transition: all 0.2s; }
 .quick-btn:hover { border-color: var(--lime); color: var(--lime); }
 
-/* ─── WATER CARD ──────────────────────────────────── */
-.water-card { grid-column: 3 / 4; grid-row: 1 / 3; }
-.water-visual { display: flex; flex-direction: column; align-items: center; gap: 14px; margin: 8px 0; }
-.water-circle { position: relative; width: 130px; height: 130px; }
-.water-circle svg { transform: rotate(-90deg); }
-.water-circle-text { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.water-oz { font-family: 'Bebas Neue', sans-serif; font-size: 2rem; letter-spacing: 2px; color: var(--blue); line-height: 1; }
-.water-goal-text { font-family: 'JetBrains Mono', monospace; font-size: 0.6rem; color: var(--muted2); }
-.water-btns { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
-.water-add-btn { padding: 7px 14px; border-radius: 20px; background: var(--blue-dim); color: var(--blue); border: 1px solid rgba(62,184,255,0.3); font-family: 'Syne', sans-serif; font-size: 0.78rem; font-weight: 700; cursor: pointer; transition: all 0.2s; }
-.water-add-btn:hover { background: rgba(62,184,255,0.22); }
-
-/* ─── VITAMINS ────────────────────────────────────── */
-.vitamin-list { display: flex; flex-direction: column; gap: 8px; }
-.vitamin-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--s2); border-radius: var(--radius-sm); border: 1px solid transparent; cursor: pointer; transition: all 0.2s; }
-.vitamin-row:hover { border-color: var(--border2); }
-.vitamin-row.taken { opacity: 0.5; }
-.vitamin-row.taken .vitamin-name { text-decoration: line-through; }
-.vitamin-name { font-size: 0.82rem; font-weight: 600; }
-.vitamin-schedule { font-family: 'JetBrains Mono', monospace; font-size: 0.62rem; color: var(--muted2); text-transform: uppercase; }
-.vitamin-check { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border2); display: flex; align-items: center; justify-content: center; font-size: 0.7rem; transition: all 0.2s; }
-.vitamin-row.taken .vitamin-check { background: var(--lime); border-color: var(--lime); color: var(--bg); }
-
 /* ─── DASHBOARD GRID ──────────────────────────────── */
 .dash-grid { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 16px; }
 .stat-val { font-family: 'Bebas Neue', sans-serif; font-size: 3.2rem; letter-spacing: 2px; line-height: 1; }
@@ -331,17 +308,43 @@ svg.ring-svg { transform: rotate(-90deg); }
 #debug-overlay-close { position: fixed; top: 8px; right: 8px; background: #ff3333; color: #fff; border: none; border-radius: 6px; padding: 6px 14px; font-weight: 800; font-family: 'Syne', sans-serif; font-size: 12px; z-index: 100000; }
 
 /* ─── SETTINGS ────────────────────────────────────── */
-.vitamin-settings-row { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--s2); border-radius: var(--radius-sm); margin-bottom: 6px; border: 1px solid var(--border); transition: border-color 0.2s; }
-.vitamin-settings-row:hover { border-color: var(--border2); }
-.vitamin-settings-left { display: flex; flex-direction: column; gap: 2px; }
-.vitamin-settings-name { font-size: 0.84rem; font-weight: 600; }
-.vitamin-settings-schedule { font-size: 0.62rem; font-family: 'JetBrains Mono', monospace; color: var(--muted2); text-transform: uppercase; letter-spacing: 1px; }
-.vitamin-delete-btn { background: transparent; border: 1px solid var(--border2); color: var(--muted); border-radius: 6px; padding: 4px 10px; font-size: 0.7rem; font-weight: 700; cursor: pointer; font-family: 'Syne', sans-serif; transition: all 0.2s; text-transform: uppercase; letter-spacing: 0.5px; }
-.vitamin-delete-btn:hover { border-color: var(--orange); color: var(--orange); }
 
 ::-webkit-scrollbar { width: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--s3); border-radius: 4px; }
+.settings-grid { grid-template-columns: 1fr 1fr; }
+
+/* ─── PHONES ──────────────────────────────────────── */
+@media (max-width: 760px) {
+  body::after { display: none; } /* full-screen noise filter makes phones scroll slowly */
+  .page { padding: 12px 12px 96px; }
+  .card { padding: 16px; }
+  nav { flex-wrap: wrap; height: auto; padding: 8px 12px 6px; row-gap: 4px; backdrop-filter: none; background: var(--bg); }
+  .nav-tabs { order: 3; width: 100%; }
+  .nav-tab { flex: 1 1 auto; padding: 10px 2px; text-align: center; font-size: 0.7rem; letter-spacing: 0; }
+  .today-grid, .history-grid, .settings-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .today-grid > .card, .dash-grid > .card[style*="grid-column"], .history-grid > .card, .settings-grid > .card { grid-column: 1 / -1 !important; }
+  .stat-val { font-size: 2.5rem; }
+  .dash-grid > .card:has(#stat-points) { grid-column: 1 / -1; }
+  .schedule-inner { flex-direction: column; align-items: stretch; }
+  .complete-btn { white-space: normal; }
+  #muscle-map-wrap { gap: 8px !important; }
+  .muscle-body { flex: 0 0 calc(50% - 4px); min-width: 0; margin-bottom: 8px !important; }
+  .muscle-body svg { width: 100%; max-width: 150px; height: auto; transform: none !important; }
+  .rings-row { flex-wrap: wrap; }
+  .history-filters { flex-wrap: wrap; }
+  .workout-table { display: block; overflow-x: auto; white-space: nowrap; }
+  .workout-table th, .workout-table td { padding-left: 8px; padding-right: 8px; }
+  .workout-table .workout-focus { min-width: 130px; white-space: normal; }
+  .plan-view-heading { flex-wrap: wrap; }
+  .routine-actions { flex-wrap: wrap; justify-content: flex-start; }
+  .plan-view-heading .modal-field { min-width: 0; width: 100%; }
+  .login-box { width: 92vw; max-width: 360px; padding: 36px 24px; }
+  .modal { padding: 22px 18px; max-height: 90vh; overflow-y: auto; }
+  /* Below 16px, iPhones zoom the page when a field is tapped. */
+  .modal-input, .modal-select, .modal-textarea, .login-field { font-size: 16px; }
+}
 </style>
 </head>
 <body>
@@ -401,51 +404,36 @@ svg.ring-svg { transform: rotate(-90deg); }
         </div>
       </div>
 
-      <div class="card" id="today-routine-card" style="grid-column:1/3">
+      <!-- Steps -->
+      <div class="card">
+        <div class="card-accent-bar" style="background:var(--lime)"></div>
+        <div class="card-label">Steps Today</div>
+        <div class="stat-val" style="color:var(--lime);font-size:2.8rem" id="stat-steps">—</div>
+        <div class="stat-sub" id="stat-steps-sub">/ 10,000 goal</div>
+        <div style="margin-top:12px;height:6px;background:var(--s3);border-radius:3px;overflow:hidden">
+          <div id="steps-progress-bar" style="height:100%;border-radius:3px;background:linear-gradient(90deg,var(--lime),var(--blue));width:0%;transition:width 1s ease"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;margin-top:8px">
+          <span style="font-family:'JetBrains Mono',monospace;font-size:0.62rem;color:var(--muted2)" id="stat-distance">— km</span>
+          <span style="font-family:'JetBrains Mono',monospace;font-size:0.62rem;color:var(--muted2)" id="stat-active-cal">— cal active</span>
+        </div>
+      </div>
+
+      <div class="card" id="today-routine-card" style="grid-column:1/-1">
         <div class="card-accent-bar" style="background:var(--lime)"></div>
         <div class="card-label">Selected Routine</div>
         <div class="schedule-title" id="today-selected-routine" style="font-size:1.55rem">Choose a routine in Plans</div>
         <button class="quick-btn" type="button" onclick="switchTab('plans')">Open Plans</button>
       </div>
 
-      <!-- Water -->
-      <div class="card water-card">
-        <div class="card-accent-bar" style="background:var(--blue)"></div>
-        <div class="card-label">Water Intake</div>
-        <div class="water-visual">
-          <div class="water-circle">
-            <svg width="130" height="130" viewBox="0 0 130 130">
-              <circle cx="65" cy="65" r="54" fill="none" stroke="var(--s2)" stroke-width="10"/>
-              <circle cx="65" cy="65" r="54" fill="none" stroke="var(--blue)" stroke-width="10" stroke-linecap="round" id="water-ring-circle" stroke-dasharray="339.3" stroke-dashoffset="339.3" style="transition:stroke-dashoffset 0.8s ease"/>
-            </svg>
-            <div class="water-circle-text">
-              <div class="water-oz" id="water-oz-display">0</div>
-              <div class="water-goal-text">/ 100 oz</div>
-            </div>
-          </div>
-          <div class="water-btns">
-            <button class="water-add-btn" onclick="addWater(8)">+8 oz</button>
-            <button class="water-add-btn" onclick="addWater(16)">+16 oz</button>
-            <button class="water-add-btn" onclick="addWater(24)">+24 oz</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Vitamins -->
-      <div class="card vitamins-card">
-        <div class="card-accent-bar" style="background:var(--pink)"></div>
-        <div class="card-label">Vitamins</div>
-        <div class="vitamin-list" id="vitamin-list"><div class="empty-state">Loading...</div></div>
-      </div>
-
       <!-- Muscle Recovery Map -->
-      <div class="card" style="grid-column:1/3">
+      <div class="card" style="grid-column:1/-1">
         <div class="card-accent-bar" style="background:var(--red)"></div>
         <div class="card-label">Muscle Recovery</div>
-        <div id="muscle-map-wrap" style="display:flex;gap:16px;justify-content:center;align-items:flex-start;flex-wrap:wrap">
+        <div id="muscle-map-wrap" style="display:flex;gap:64px;justify-content:center;align-items:flex-start;flex-wrap:wrap">
 
           <!-- Front SVG — paths from bodyFront.ts, scale(0.15193, 0.17956) maps 724x1448 → 110x260 -->
-          <div style="text-align:center; margin-bottom: 120px">
+          <div class="muscle-body" style="text-align:center; margin-bottom: 120px">
             <div style="font-size:0.58rem;font-family:'JetBrains Mono',monospace;color:var(--muted2);letter-spacing:2px;text-transform:uppercase;margin-bottom:6px">Front</div>
             <svg id="muscle-front" viewBox="0 0 110 260" width="110" style="overflow:visible; transform: scale(1.8); transform-origin: top center;">
               <g transform="scale(0.15193,0.17956)">
@@ -497,7 +485,7 @@ svg.ring-svg { transform: rotate(-90deg); }
           </div>
 
           <!-- Back SVG — paths from bodyBack.ts, scale(0.15193,0.17956) translate(-724,0) -->
-          <div style="text-align:center; margin-bottom: 120px">
+          <div class="muscle-body" style="text-align:center; margin-bottom: 120px">
             <div style="font-size:0.58rem;font-family:'JetBrains Mono',monospace;color:var(--muted2);letter-spacing:2px;text-transform:uppercase;margin-bottom:6px">Back</div>
             <svg id="muscle-back" viewBox="0 0 110 260" width="110" style="overflow:visible; transform: scale(1.8); transform-origin: top center;">
               <g transform="scale(0.15193,0.17956) translate(-724,0)">
@@ -552,20 +540,6 @@ svg.ring-svg { transform: rotate(-90deg); }
         </div>
       </div>
 
-      <!-- Steps -->
-      <div class="card">
-        <div class="card-accent-bar" style="background:var(--lime)"></div>
-        <div class="card-label">Steps Today</div>
-        <div class="stat-val" style="color:var(--lime);font-size:2.8rem" id="stat-steps">—</div>
-        <div class="stat-sub" id="stat-steps-sub">/ 10,000 goal</div>
-        <div style="margin-top:12px;height:6px;background:var(--s3);border-radius:3px;overflow:hidden">
-          <div id="steps-progress-bar" style="height:100%;border-radius:3px;background:linear-gradient(90deg,var(--lime),var(--blue));width:0%;transition:width 1s ease"></div>
-        </div>
-        <div style="display:flex;justify-content:space-between;margin-top:8px">
-          <span style="font-family:'JetBrains Mono',monospace;font-size:0.62rem;color:var(--muted2)" id="stat-distance">— km</span>
-          <span style="font-family:'JetBrains Mono',monospace;font-size:0.62rem;color:var(--muted2)" id="stat-active-cal">— cal active</span>
-        </div>
-      </div>
 
     </div>
   </div>
@@ -764,7 +738,7 @@ svg.ring-svg { transform: rotate(-90deg); }
 <!-- ═══ SETTINGS TAB ═══════════════════════════════ -->
 <div class="tab-panel" id="tab-settings" style="display:none">
   <div class="page">
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+    <div class="settings-grid" style="display:grid;gap:16px;">
 
       <div class="card" style="grid-column:1/-1">
         <div class="card-accent-bar" style="background:var(--lime)"></div>
@@ -775,21 +749,6 @@ svg.ring-svg { transform: rotate(-90deg); }
           <span id="peloton-sync-status" style="font-family:'JetBrains Mono',monospace;font-size:0.75rem;color:var(--muted2)"></span>
           <span id="gm-sync-status" role="status" style="font-family:'JetBrains Mono',monospace;font-size:0.75rem;color:var(--muted2)"></span>
         </div>
-      </div>
-
-      <div class="card">
-        <div class="card-accent-bar" style="background:var(--pink)"></div>
-        <div class="card-label">Vitamin Configuration</div>
-        <div style="display:flex;gap:8px;margin-bottom:16px;">
-          <input class="modal-input" type="text" id="vit-name-input" placeholder="Vitamin name e.g. Vitamin D3" style="flex:1;margin:0">
-          <select class="modal-select" id="vit-schedule-input" style="width:120px;margin:0">
-            <option value="morning">Morning</option>
-            <option value="evening">Evening</option>
-            <option value="both">Both</option>
-          </select>
-          <button class="complete-btn" style="padding:10px 18px;font-size:0.85rem" onclick="addVitamin()">ADD</button>
-        </div>
-        <div id="settings-vitamin-list"><div class="empty-state">Loading...</div></div>
       </div>
 
     </div>
@@ -916,7 +875,6 @@ let userId = localStorage.getItem('ft_user_id');
 let userName = localStorage.getItem('ft_name');
 let dashData = null;
 let selectedIntensity = 3;
-let waterOz = 0;
 let allWorkouts = [];
 let sharedGymSessions = [];
 let currentFilter = 'all';
@@ -1168,16 +1126,11 @@ function renderTodayStatic() {
   const today = new Date();
   document.getElementById('today-day-label').textContent =
     `${days[today.getDay()]} · ${today.toLocaleDateString('en-US', { month:'long', day:'numeric', year:'numeric' })}`;
-  renderVitamins([]);
-  renderWaterRing(0);
 }
 
 function renderTodayDynamic() {
   if (!dashData) return;
   // The chosen routine, not an automatic plan, sets today's workout focus.
-  waterOz = dashData.water?.today_oz || 0;
-  renderWaterRing(waterOz);
-  renderVitamins(dashData.vitamins || []);
   const steps = dashData.steps;
   const stepGoal = 10000;
   if (steps) {
@@ -2104,22 +2057,6 @@ async function deleteSelectedRoutine() {
 }
 
 
-function renderWaterRing(oz) {
-  const circ = 339.3;
-  document.getElementById('water-oz-display').textContent = Math.round(oz);
-  document.getElementById('water-ring-circle').style.strokeDashoffset = circ - (circ * Math.min(oz / 100, 1));
-}
-
-function renderVitamins(vitamins) {
-  const el = document.getElementById('vitamin-list');
-  if (!vitamins.length) { el.innerHTML = '<div class="empty-state">No vitamins configured</div>'; return; }
-  el.innerHTML = vitamins.map(v => `
-    <div class="vitamin-row ${v.taken ? 'taken' : ''}" onclick="toggleVitamin('${v.vitamin_name}', ${v.taken})">
-      <div><div class="vitamin-name">${v.vitamin_name}</div><div class="vitamin-schedule">${v.schedule}</div></div>
-      <div class="vitamin-check">${v.taken ? '✓' : ''}</div>
-    </div>`).join('');
-}
-
 // ─────────────────────────────────────────────────────
 // DASHBOARD TAB
 // ─────────────────────────────────────────────────────
@@ -2497,10 +2434,6 @@ function filterHistory(filter, btn) {
 // ─────────────────────────────────────────────────────
 // SETTINGS TAB
 // ─────────────────────────────────────────────────────
-async function loadSettings() {
-  await loadVitaminSettings();
-}
-
 async function syncPeloton() {
   const btn = document.getElementById('peloton-sync-btn');
   const status = document.getElementById('peloton-sync-status');
@@ -2535,65 +2468,9 @@ async function syncGymMonster() {
   }
 }
 
-async function loadVitaminSettings() {
-  const el = document.getElementById('settings-vitamin-list');
-  try { renderVitaminSettings(await api(`/vitamins/config/${userId}`) || []); }
-  catch(e) { el.innerHTML = '<div class="empty-state">Error loading vitamins</div>'; }
-}
-
-function renderVitaminSettings(vitamins) {
-  const el = document.getElementById('settings-vitamin-list');
-  if (!vitamins.length) { el.innerHTML = '<div class="empty-state">No vitamins added yet</div>'; return; }
-  el.innerHTML = vitamins.map(v => `
-    <div class="vitamin-settings-row">
-      <div class="vitamin-settings-left"><div class="vitamin-settings-name">${v.vitamin_name}</div><div class="vitamin-settings-schedule">${v.schedule}</div></div>
-      <button class="vitamin-delete-btn" onclick="deleteVitamin(${v.id}, '${v.vitamin_name}')">Remove</button>
-    </div>`).join('');
-}
-
-async function addVitamin() {
-  const name = document.getElementById('vit-name-input').value.trim();
-  const schedule = document.getElementById('vit-schedule-input').value;
-  if (!name) { showToast('Enter a vitamin name first'); return; }
-  try {
-    await api('/vitamins/config', 'POST', { vitamin_name: name, schedule });
-    document.getElementById('vit-name-input').value = '';
-    showToast(`✓ ${name} added`);
-    await loadVitaminSettings();
-    renderVitamins(await api(`/vitamins/today/${userId}`) || []);
-  } catch(e) { showToast('Error adding vitamin'); }
-}
-
-async function deleteVitamin(id, name) {
-  try {
-    await api(`/vitamins/config/${id}`, 'DELETE');
-    showToast(`${name} removed`);
-    await loadVitaminSettings();
-    renderVitamins(await api(`/vitamins/today/${userId}`) || []);
-  } catch(e) { showToast('Error removing vitamin'); }
-}
-
 // ─────────────────────────────────────────────────────
 // ACTIONS
 // ─────────────────────────────────────────────────────
-async function addWater(oz) {
-  try {
-    const res = await api('/water', 'POST', { oz_amount: oz });
-    waterOz = res.today_total_oz;
-    renderWaterRing(waterOz);
-    showToast(`+${oz} oz · ${Math.round(waterOz)} oz today`);
-  } catch(e) { showToast('Error logging water'); }
-}
-
-async function toggleVitamin(name, alreadyTaken) {
-  if (alreadyTaken) return;
-  try {
-    await api('/vitamins/log', 'POST', { vitamin_name: name });
-    renderVitamins(await api(`/vitamins/today/${userId}`) || []);
-    showToast(`✓ ${name} logged`);
-  } catch(e) { showToast('Error logging vitamin'); }
-}
-
 function openWorkoutModal(prefilled) {
   if (!prefilled) { document.getElementById('wk-equipment').value = 'peloton'; document.getElementById('wk-focus').value = ''; }
   document.getElementById('wk-duration').value = '';
@@ -2637,7 +2514,6 @@ function switchTab(tab) {
   const panel = document.getElementById(`tab-${tab}`);
   panel.style.display = 'block'; panel.classList.add('active');
   if (tab === 'history') loadHistory();
-  if (tab === 'settings') loadSettings();
   if (tab === 'plans') loadSuggestedPlan();
 }
 
