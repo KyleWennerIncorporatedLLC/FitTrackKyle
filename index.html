@@ -294,8 +294,8 @@ svg.ring-svg { transform: rotate(-90deg); }
 .focus-status, .focus-detail { font: 0.62rem 'JetBrains Mono', monospace; }
 .focus-detail { color: var(--muted2); }
 .focus-status-ready { color: #22cc44; }
-.focus-status-partly-tired { color: #ff8800; }
-.focus-status-tired { color: #ff5555; }
+.focus-status-partly-tired, .focus-status-go-lighter { color: #ff8800; }
+.focus-status-rest { color: #ff5555; }
 .plan-stretch > div { margin-top: 4px; color: var(--muted2); }
 .plan-change { padding: 5px 0; color: var(--lime); font: 0.62rem 'JetBrains Mono', monospace; }
 .plan-change-bad { color: #ff7700; }
@@ -538,10 +538,10 @@ svg.ring-svg { transform: rotate(-90deg); }
           <!-- Legend -->
           <div style="display:flex;flex-direction:column;gap:6px;justify-content:center;padding-top:24px">
             <div style="font-size:0.58rem;font-family:'JetBrains Mono',monospace;color:var(--muted2);letter-spacing:1px;text-transform:uppercase;margin-bottom:4px">Recovery</div>
-            <div style="display:flex;align-items:center;gap:6px"><div style="width:10px;height:10px;border-radius:2px;background:#ff4444"></div><span style="font-size:0.62rem;color:var(--muted2)">Just worked</span></div>
-            <div style="display:flex;align-items:center;gap:6px"><div style="width:10px;height:10px;border-radius:2px;background:#ff8800"></div><span style="font-size:0.62rem;color:var(--muted2)">Recovering</span></div>
-            <div style="display:flex;align-items:center;gap:6px"><div style="width:10px;height:10px;border-radius:2px;background:#aacc00"></div><span style="font-size:0.62rem;color:var(--muted2)">Almost ready</span></div>
-            <div style="display:flex;align-items:center;gap:6px"><div style="width:10px;height:10px;border-radius:2px;background:#22cc44"></div><span style="font-size:0.62rem;color:var(--muted2)">Fully recovered</span></div>
+            <div style="display:flex;align-items:center;gap:6px"><div style="width:10px;height:10px;border-radius:2px;background:#ff4444"></div><span style="font-size:0.62rem;color:var(--muted2)">Rest</span></div>
+            <div style="display:flex;align-items:center;gap:6px"><div style="width:10px;height:10px;border-radius:2px;background:#ff8800"></div><span style="font-size:0.62rem;color:var(--muted2)">Go lighter</span></div>
+            <div style="display:flex;align-items:center;gap:6px"><div style="width:10px;height:10px;border-radius:2px;background:#aacc00"></div><span style="font-size:0.62rem;color:var(--muted2)">Light, OK to train</span></div>
+            <div style="display:flex;align-items:center;gap:6px"><div style="width:10px;height:10px;border-radius:2px;background:#22cc44"></div><span style="font-size:0.62rem;color:var(--muted2)">Ready</span></div>
             <div style="display:flex;align-items:center;gap:6px"><div style="width:10px;height:10px;border-radius:2px;background:var(--s3);border:1px solid var(--border2)"></div><span style="font-size:0.62rem;color:var(--muted2)">Not tracked</span></div>
             <div id="muscle-worked-list" style="margin-top:10px;display:flex;flex-direction:column;gap:3px"></div>
           </div>
@@ -836,7 +836,9 @@ svg.ring-svg { transform: rotate(-90deg); }
       <div class="modal-field"><label class="modal-label" for="push-people-select">Who's training</label><select class="modal-select" id="push-people-select" onchange="updatePushSummary()"><option value="1">Just me</option><option value="2">Both of us, taking turns</option></select></div>
     </div>
     <div class="suggestion-meta" id="push-summary"></div>
-    <div class="suggestion-meta" style="margin:8px 0">Starting weight as the machine shows it, used for every set. 10 lb is a light placeholder, not a recommendation. The stretches and warm-up aren't sent, so do them first.</div>
+    <div class="suggestion-meta" style="margin:8px 0">Starting weight as the machine shows it, used for every set. 10 lb is a light placeholder, not a recommendation. The warm-up isn't sent, so do it first.</div>
+    <label class="target-subarea" style="display:block;margin:8px 0"><input type="checkbox" id="push-stretches" checked onchange="updatePushSummary()"> Start with stretches</label>
+    <div class="suggestion-meta" id="push-stretch-list"></div>
     <div id="push-weights" class="push-weights"></div>
     <div id="push-status" role="status" style="margin-top:12px;font-size:0.76rem"></div>
     <div class="modal-actions">
@@ -1157,13 +1159,49 @@ function renderTodayDynamic() {
 // ─────────────────────────────────────────────────────
 // MUSCLE MAP FUNCTIONS (top-level)
 // ─────────────────────────────────────────────────────
-function getRecoveryColor(hoursAgo, recoveryHours) {
-  const pct = Math.min(hoursAgo / recoveryHours, 1);
-  if (pct < 0.25) return '#ff3333';
-  if (pct < 0.50) return '#ff7700';
-  if (pct < 0.75) return '#ccbb00';
-  if (pct < 1.00) return '#88cc00';
-  return null;
+// ── How worked a muscle is ───────────────────────────
+// Everything is in effective sets still being recovered from: a set counts 1.0 for an exercise's main
+// muscles and 0.4 for assisting ones, fading to zero over the recovery time (ROLE_W in gm_core.py).
+// So one exercise that merely touches a muscle leaves it "Light", not off limits.
+const ROLE_SETS = { primary: 1, secondary: 0.4 };
+const FATIGUE_LIGHT = 1.5;
+const FATIGUE_MODERATE = 3.5; // more than one full exercise
+const FATIGUE_HEAVY = 6;      // about three exercises, one day later
+const FATIGUE_FULL = 8;       // counts as fully tired in scores
+const UNKNOWN_WORKOUT_SETS = 6; // gym workouts with only a focus area, no set details
+const PILATES_SETS = 4;
+const FATIGUE_LEVELS = [
+  { min: FATIGUE_HEAVY, key: 'rest', label: 'Rest', color: '#ff4444' },
+  { min: FATIGUE_MODERATE, key: 'moderate', label: 'Go lighter', color: '#ff8800' },
+  { min: FATIGUE_LIGHT, key: 'light', label: 'Light, OK to train', color: '#aacc00' },
+  { min: 0, key: 'ready', label: 'Ready', color: '#22cc44' },
+];
+
+function fatigueLevel(load) {
+  return FATIGUE_LEVELS.find(level => load >= level.min) || FATIGUE_LEVELS[FATIGUE_LEVELS.length - 1];
+}
+
+// efforts: [{ sets, hoursAgo, recoveryHours }]; ahead: hours from now
+function remainingLoad(efforts, ahead = 0) {
+  return efforts.reduce((sum, effort) =>
+    sum + effort.sets * Math.max(0, 1 - (Math.max(0, effort.hoursAgo) + ahead) / effort.recoveryHours), 0);
+}
+
+function hoursUntilBelow(efforts, load) {
+  let hours = 0;
+  while (hours < 96 && remainingLoad(efforts, hours) >= load) hours++;
+  return hours;
+}
+
+function paintMuscle(muscle, load) {
+  const { key, color } = fatigueLevel(load);
+  for (const id of (MUSCLE_ELEMENTS[muscle] || [])) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.setAttribute('fill', key === 'ready' ? 'rgba(34,204,68,0.18)' : color);
+    el.setAttribute('fill-opacity', key === 'ready' ? '1' : '0.85');
+    el.setAttribute('stroke', key === 'ready' ? 'rgba(34,204,68,0.4)' : color);
+  }
 }
 
 function detectMuscles(focusArea) {
@@ -1185,18 +1223,32 @@ async function addWorkedMuscles() {
     if (!Array.isArray(sessions) || !data) return;
     const catalogById = new Map(gmExerciseCatalog.map(exercise => [String(exercise.id), exercise]));
     for (const session of sessions) {
-      const worked = new Set();
+      const muscleSets = {};
+      const chestParts = new Set();
       for (const set of session.sets || []) {
         if (Number(set.user_id) !== Number(userId)) continue;
         const exercise = catalogById.get(String(set.exercise_id));
-        for (const muscle of [...(exercise?.primary || []), ...(exercise?.secondary || [])]) worked.add(muscle);
+        if (!exercise) continue;
+        // Several catalog muscles can share one map shape, so take the biggest role, not the sum.
+        const roles = {};
+        for (const role of ['primary', 'secondary']) {
+          for (const muscle of exercise[role] || []) {
+            const shape = CATALOG_TO_MAP[muscle];
+            if (shape) roles[shape] = Math.max(roles[shape] || 0, ROLE_SETS[role]);
+            if (muscle.startsWith('chest_')) chestParts.add(muscle.slice(6));
+          }
+        }
+        // One-sided moves store left and right as two rows, so each is half a set.
+        for (const [shape, role] of Object.entries(roles)) {
+          muscleSets[shape] = (muscleSets[shape] || 0) + role * (exercise.unilateral ? 0.5 : 1);
+        }
       }
-      if (!worked.size) continue;
+      if (!Object.keys(muscleSets).length) continue;
       const startedAt = new Date(session.started_at).getTime();
       const workout = (data.recent_gym_workouts || []).find(w => Math.abs(new Date(w.logged_at).getTime() - startedAt) < 1000);
       if (!workout) continue;
-      workout.muscles = [...new Set([...worked].map(muscle => CATALOG_TO_MAP[muscle]).filter(Boolean))];
-      workout.chestParts = ['upper', 'mid', 'lower'].filter(part => worked.has(`chest_${part}`));
+      workout.muscleSets = muscleSets;
+      workout.chestParts = ['upper', 'mid', 'lower'].filter(part => chestParts.has(part));
     }
     if (data === dashData) renderMuscleMap();
   } catch (error) {
@@ -1206,20 +1258,22 @@ async function addWorkedMuscles() {
 
 function renderMuscleMap() {
   const gymWorkouts = dashData?.recent_gym_workouts || [];
-  const muscleLastWorked = {};
+  const muscleSourceWorkouts = gymWorkouts;
+  const now = new Date();
+  const efforts = {}; // muscle -> every recent workout that used it
   let chestParts = [];
-  for (const workout of gymWorkouts) {
-    const muscles = workout.muscles || detectMuscles(workout.focus_area);
-    const workedAt = new Date(workout.logged_at);
+  for (const workout of muscleSourceWorkouts) {
+    const muscles = workout.muscleSets ? Object.keys(workout.muscleSets) : detectMuscles(workout.focus_area);
+    const hoursAgo = (now - new Date(workout.logged_at)) / 3600000;
     for (const muscle of muscles) {
-      if (!muscleLastWorked[muscle] || workedAt > muscleLastWorked[muscle]) {
-        muscleLastWorked[muscle] = workedAt;
-        if (muscle === 'chest') chestParts = workout.chestParts || [];
-      }
+      if (muscle === 'chest' && !(efforts.chest || []).some(effort => effort.hoursAgo <= hoursAgo)) chestParts = workout.chestParts || [];
+      (efforts[muscle] ||= []).push({
+        sets: workout.muscleSets?.[muscle] ?? UNKNOWN_WORKOUT_SETS,
+        hoursAgo,
+        recoveryHours: RECOVERY_HOURS[muscle] || 48,
+      });
     }
   }
-  const now = new Date();
-  const workedList = [];
   // Reset all
   for (const ids of Object.values(MUSCLE_ELEMENTS)) {
     for (const id of ids) {
@@ -1227,40 +1281,23 @@ function renderMuscleMap() {
       if (el) { el.setAttribute('fill', 'var(--s3)'); el.setAttribute('stroke', 'var(--border2)'); }
     }
   }
-  // Apply colors
-  for (const [muscle, lastWorked] of Object.entries(muscleLastWorked)) {
-    const hoursAgo = (now - lastWorked) / 3600000;
-    const recoveryHours = RECOVERY_HOURS[muscle] || 48;
-    const color = getRecoveryColor(hoursAgo, recoveryHours);
-    const pct = Math.min(hoursAgo / recoveryHours, 1);
-    for (const id of (MUSCLE_ELEMENTS[muscle] || [])) {
-      const el = document.getElementById(id);
-      if (el) {
-        if (color) {
-          el.setAttribute('fill', color);
-          el.setAttribute('fill-opacity', '0.85');
-          el.setAttribute('stroke', color);
-        } else {
-          el.setAttribute('fill', 'rgba(34,204,68,0.18)');
-          el.setAttribute('stroke', 'rgba(34,204,68,0.4)');
-        }
-      }
-    }
-    const hrsLeft = Math.max(recoveryHours - hoursAgo, 0);
+  const workedList = Object.entries(efforts).map(([muscle, list]) => {
+    const load = remainingLoad(list);
     const parts = muscle === 'chest' && chestParts.length ? ` (${chestParts.join(', ')})` : '';
-    workedList.push({ muscle, label: (MUSCLE_LABELS[muscle] || muscle) + parts, hoursAgo, hrsLeft, pct, color });
-  }
-  workedList.sort((a, b) => a.hoursAgo - b.hoursAgo);
+    return { muscle, load, list, label: (MUSCLE_LABELS[muscle] || muscle) + parts };
+  }).sort((a, b) => b.load - a.load);
+  // Most tired last, so it wins where two muscles share a shape.
+  [...workedList].reverse().forEach(m => paintMuscle(m.muscle, m.load));
   const listEl = document.getElementById('muscle-worked-list');
   if (!workedList.length) {
     listEl.innerHTML = `<div style="font-size:0.62rem;color:var(--muted);font-family:'JetBrains Mono',monospace;margin-top:4px">No recent gym sessions</div>`;
     return;
   }
   listEl.innerHTML = workedList.map(m => {
-    const dotColor = m.color || '#22cc44';
-    const status = m.pct >= 1 ? 'Ready' : `${Math.round(m.hrsLeft)}h left`;
+    const level = fatigueLevel(m.load);
+    const status = m.load >= FATIGUE_MODERATE ? `${level.label} · ${hoursUntilBelow(m.list, FATIGUE_MODERATE)}h` : level.label;
     return `<div style="display:flex;align-items:center;gap:6px">
-      <div style="width:7px;height:7px;border-radius:50%;background:${dotColor};flex-shrink:0"></div>
+      <div style="width:7px;height:7px;border-radius:50%;background:${level.color};flex-shrink:0"></div>
       <span style="font-size:0.6rem;color:var(--text);font-family:'JetBrains Mono',monospace">${m.label}</span>
       <span style="font-size:0.58rem;color:var(--muted2);margin-left:auto;font-family:'JetBrains Mono',monospace;white-space:nowrap">${status}</span>
     </div>`;
@@ -1321,7 +1358,7 @@ function renderRoutinePicker() {
   }
 
   const catalogById = new Map(gmExerciseCatalog.map(exercise => [String(exercise.id), exercise]));
-  preview.innerHTML = `<div class="routine-preview-heading"><strong>${escapeGymDetail(routine.name)}</strong><span class="routine-focus-tag">${escapeGymDetail(routine.focus_area)} · about ${Math.round(estimateWorkoutMinutes(selectedRoutineWithSetup().exercises, planPeople()))} min</span></div>` + stretchHtml(selectedRoutineWithSetup().exercises) + warmupHtml(routine.focus_area) +
+  preview.innerHTML = `<div class="routine-preview-heading"><strong>${escapeGymDetail(routine.name)}</strong><span class="routine-focus-tag">${escapeGymDetail(routine.focus_area)} · about ${Math.round(estimateWorkoutMinutes(selectedRoutineWithSetup().exercises, planPeople()))} min</span></div>` + stretchHtml(selectedRoutineWithSetup().exercises, routine.focus_area) + warmupHtml(routine.focus_area) +
     routine.exercises.map((exercise, index) => {
       const catalog = catalogById.get(String(exercise.id));
       const setup = catalog ? [`Equipment: Speediance Gym Monster`, catalog.attach && `Attachment: ${catalog.attach}`,
@@ -1364,16 +1401,13 @@ function loadSuggestedPlan() {
   activeSuggestionFocus = focusArea;
   const targetKeys = ROUTINE_FOCUS_GROUPS[focusArea] || [];
   subareas.innerHTML = targetKeys.map(key =>
-    `<label class="target-subarea"><input type="checkbox" value="${key}" ${previous.has(key) ? 'checked' : ''} onchange="renderSuggestedWorkouts()">${ROUTINE_TARGET_LABELS[key] || escapeGymDetail(key)}${muscleFatigue(key) >= FATIGUE_RECOVERING ? ` · ${fatigueLabel(muscleFatigue(key)).toLowerCase()}` : ''}</label>`
+    `<label class="target-subarea"><input type="checkbox" value="${key}" ${previous.has(key) ? 'checked' : ''} onchange="renderSuggestedWorkouts()">${ROUTINE_TARGET_LABELS[key] || escapeGymDetail(key)}${muscleFatigue(key) >= FATIGUE_LIGHT ? ` · ${fatigueLevel(muscleFatigue(key)).label.toLowerCase()}` : ''}</label>`
   ).join('');
   renderSuggestedWorkouts();
 }
 
 // ── Recovery ─────────────────────────────────────────
-// Fatigue is in effective sets still being recovered from (see readiness() in gm_core.py).
-const FATIGUE_TIRED = 3;      // about three hard sets left to recover from
-const FATIGUE_RECOVERING = 1;
-const FATIGUE_FULL = 6;       // counts as fully tired when scoring exercises
+// Levels are set in FATIGUE_LEVELS above; loads come from readiness() in gm_core.py.
 const FATIGUE_WEIGHT = 50;    // strong enough to outweigh the bonus for a big lift
 
 async function refreshReadiness() {
@@ -1396,18 +1430,15 @@ function muscleFatigue(muscle) {
   return Math.max(0, ...readinessPeople().map(person => person.muscles?.[muscle]?.load || 0));
 }
 
-function fatigueLabel(load) {
-  return load >= FATIGUE_TIRED ? 'Tired' : load >= FATIGUE_RECOVERING ? 'Recovering' : 'Ready';
-}
-
+// Light work costs nothing; beyond that the cost grows with the load.
 // Muscles you didn't choose cost the full amount; chosen ones cost half, since you asked for them.
 function fatiguePenalty(exercise, targetKeys) {
   const cost = (muscles, role) => (muscles || []).reduce((sum, muscle) => sum +
-    Math.min(1, muscleFatigue(muscle) / FATIGUE_FULL) * role * (targetKeys.includes(muscle) ? 0.5 : 1), 0);
+    Math.min(1, Math.max(0, muscleFatigue(muscle) - FATIGUE_LIGHT) / (FATIGUE_FULL - FATIGUE_LIGHT)) * role * (targetKeys.includes(muscle) ? 0.5 : 1), 0);
   return Math.min(40, FATIGUE_WEIGHT * (cost(exercise.primary, 1) + cost(exercise.secondary, 0.4)));
 }
 
-// Ranks focus areas by the tiredness of every muscle their exercises use, helpers included.
+// Scores each focus area by how recovered the muscles its exercises use are, helpers included.
 function rankFocusAreas() {
   const people = readinessPeople();
   return Object.entries(ROUTINE_FOCUS_GROUPS).map(([area, targets]) => {
@@ -1416,26 +1447,31 @@ function rankFocusAreas() {
       // Average each target separately so muscles with many exercises don't dominate.
       const exercises = gmExerciseCatalog.filter(exercise => (exercise.primary || []).includes(target));
       for (const exercise of exercises) {
-        for (const [muscles, role] of [[exercise.primary, 1], [exercise.secondary, 0.4]]) {
-          for (const muscle of muscles || []) {
-            work += role / exercises.length;
-            tiredWork += role / exercises.length * muscleFatigue(muscle);
+        for (const role of ['primary', 'secondary']) {
+          for (const muscle of exercise[role] || []) {
+            const share = ROLE_SETS[role] / exercises.length;
+            work += share;
+            tiredWork += share * Math.min(1, muscleFatigue(muscle) / FATIGUE_FULL);
           }
         }
       }
     }
-    const fatigue = work ? tiredWork / work : 0;
-    const hours = people.flatMap(person => targets.map(target => person.muscles?.[target]?.hours_since_direct))
-      .filter(value => value !== null && value !== undefined);
-    const days = hours.length ? Math.min(...hours) / 24 : null;
-    const tired = targets.filter(target => muscleFatigue(target) >= FATIGUE_TIRED);
-    const status = tired.length === targets.length || fatigue >= FATIGUE_TIRED ? 'Tired'
-      : tired.length || fatigue >= FATIGUE_RECOVERING ? 'Partly tired' : 'Ready';
-    return { area, fatigue, days, tired, status };
+    const recovered = Math.round(100 * (1 - (work ? tiredWork / work : 0)));
+    // An area counts as trained once half of its muscles were a main muscle, so one stray exercise doesn't.
+    const hours = targets.map(target => Math.min(Infinity, ...people
+      .map(person => person.muscles?.[target]?.hours_since_direct ?? Infinity))).sort((a, b) => a - b);
+    const halfway = hours[Math.ceil(targets.length / 2) - 1];
+    const days = Number.isFinite(halfway) ? halfway / 24 : null;
+    const easy = targets.filter(target => muscleFatigue(target) >= FATIGUE_MODERATE);
+    const resting = targets.filter(target => muscleFatigue(target) >= FATIGUE_HEAVY);
+    const status = recovered < 55 || resting.length * 2 >= targets.length ? 'Rest'
+      : recovered < 80 || easy.length * 2 >= targets.length ? 'Go lighter' : 'Ready';
+    return { area, recovered, days, easy, status };
   }).sort((a, b) => {
-    const order = ['Ready', 'Partly tired', 'Tired'];
+    const order = ['Ready', 'Go lighter', 'Rest'];
     return order.indexOf(a.status) - order.indexOf(b.status) ||
-      (a.status === 'Ready' ? (b.days ?? 99) - (a.days ?? 99) : a.fatigue - b.fatigue) ||
+      (a.status === 'Ready' ? (b.days ?? 99) - (a.days ?? 99) : b.recovered - a.recovered) ||
+      b.recovered - a.recovered ||
       ROUTINE_FOCUS_GROUPS[b.area].length - ROUTINE_FOCUS_GROUPS[a.area].length;
   });
 }
@@ -1452,9 +1488,9 @@ function renderFocusRanking() {
     : 'Based on synced Gym Monster sets only.';
   box.innerHTML = `<div class="card-label" style="margin-bottom:6px">What to train next${people.length > 1 ? ' · both of you' : ''}</div><div class="focus-ranking-list">${
     rankFocusAreas().map(item => {
-      const when = item.days === null ? 'Nothing synced in 30 days' : item.days < 1 ? 'Trained in the last day'
+      const when = item.days === null ? 'Not a main focus in 30 days' : item.days < 1 ? 'Trained in the last day'
         : `Trained ${Math.floor(item.days)} day${Math.floor(item.days) === 1 ? '' : 's'} ago`;
-      const detail = item.tired.length ? `Tired: ${item.tired.map(key => ROUTINE_TARGET_LABELS[key] || key).join(', ')}` : when;
+      const detail = `${item.recovered}% recovered · ${item.easy.length ? `Go easy on: ${item.easy.map(key => ROUTINE_TARGET_LABELS[key] || key).join(', ')}` : when}`;
       return `<button type="button" class="focus-rank${item.area === selected ? ' active' : ''}" aria-pressed="${item.area === selected}" data-area="${escapeGymDetail(item.area)}" onclick="chooseFocus(this.dataset.area)"><strong>${escapeGymDetail(item.area)}</strong><span class="focus-status focus-status-${item.status.toLowerCase().replace(' ', '-')}">${item.status}</span><span class="focus-detail">${escapeGymDetail(detail)}</span></button>`;
     }).join('')}</div><div class="focus-detail" style="margin-top:6px">${note}</div>`;
 }
@@ -1469,16 +1505,18 @@ function changePlanPeople() {
   renderRoutinePicker();
 }
 
-// Which tired muscles a suggested workout still uses.
+// Which muscles that need rest or lighter work a suggested workout still uses.
+// Assisting work only matters for a muscle that needs rest.
 function tiredOverlapHtml(exercises) {
   if (!readinessPeople().length) return '';
   const counts = new Map();
-  exercises.forEach(exercise => new Set([...(exercise.primary || []), ...(exercise.secondary || [])]).forEach(muscle => {
-    if (muscleFatigue(muscle) >= FATIGUE_TIRED) counts.set(muscle, (counts.get(muscle) || 0) + 1);
-  }));
-  if (!counts.size) return '<div class="suggestion-meta">No tired muscles used</div>';
-  return `<div class="suggestion-meta focus-status-partly-tired">Still uses tired muscles: ${[...counts].sort((a, b) => b[1] - a[1])
-    .map(([muscle, count]) => `${escapeGymDetail(ROUTINE_TARGET_LABELS[muscle] || muscle)} (${count} of ${exercises.length} exercises)`).join(', ')}</div>`;
+  const add = (muscles, min) => (muscles || []).forEach(muscle => {
+    if (muscleFatigue(muscle) >= min) counts.set(muscle, (counts.get(muscle) || 0) + 1);
+  });
+  exercises.forEach(exercise => { add(exercise.primary, FATIGUE_MODERATE); add(exercise.secondary, FATIGUE_HEAVY); });
+  if (!counts.size) return '<div class="suggestion-meta">Every main muscle is recovered enough to train</div>';
+  return `<div class="suggestion-meta focus-status-partly-tired">Still recovering: ${[...counts].sort((a, b) => b[1] - a[1])
+    .map(([muscle, count]) => `${escapeGymDetail(ROUTINE_TARGET_LABELS[muscle] || muscle)} (${fatigueLevel(muscleFatigue(muscle)).label.toLowerCase()}, ${count} of ${exercises.length} exercises)`).join(', ')}</div>`;
 }
 
 // ── Planner rules ────────────────────────────────────
@@ -1508,20 +1546,31 @@ const WARMUPS = {
   Legs: ['Leg swings, both sides · 1 min', 'Bodyweight squats · 1 min', 'Glute bridges · 1 min'],
 };
 
-// Short holds before lifting; long ones can briefly reduce strength.
-const MUSCLE_STRETCHES = {
-  chest_upper: 'Doorway chest stretch', chest_mid: 'Doorway chest stretch', chest_lower: 'Doorway chest stretch',
-  delt_front: 'Hands clasped behind your back, gentle lift',
-  delt_side: 'Arm across your chest', delt_rear: 'Arm across your chest',
-  lats: 'Child’s pose, reaching to each side', mid_back: 'Hug yourself and round your upper back',
-  traps_upper: 'Gentle ear-to-shoulder neck stretch', lower_back: 'Lying knees to chest',
-  biceps: 'Straight arm on a wall, turning away', brachialis: 'Palm-up and palm-down wrist stretch',
-  forearms: 'Palm-up and palm-down wrist stretch', triceps: 'Overhead triceps stretch',
-  abs: 'Gentle cobra stretch', obliques: 'Standing side reach', hip_flexors: 'Half-kneeling hip flexor stretch',
-  glutes: 'Lying figure-four stretch', glute_med: 'Standing crossed-leg side lean',
-  hamstrings: 'Heel-forward hamstring stretch', quads: 'Standing quad stretch',
-  adductors: 'Side-lunge inner-thigh stretch', calves: 'Wall calf stretch',
-};
+// Stretches from Speediance's own library, so they can be sent with the routine.
+// The ids must also be in STRETCHES in speediance_push.py. Short holds: long ones can briefly reduce strength.
+// main: muscles it stretches well; mild: muscles it also reaches.
+const STRETCH_SECS = 20;
+const MAX_STRETCHES = 3;
+const SPEEDIANCE_STRETCHES = [
+  { id: 372747822301185, name: 'Chest Stretch', sides: 2, main: ['chest_upper', 'chest_mid', 'chest_lower'], mild: ['delt_front', 'biceps'] },
+  { id: 376591945302017, name: 'Anterior Deltoid Stretch', sides: 2, main: ['delt_front'], mild: ['chest_upper', 'chest_mid', 'biceps'] },
+  { id: 372776467300353, name: 'Lateral Deltoid Stretch', sides: 2, main: ['delt_side'], mild: [] },
+  { id: 372246883991553, name: 'Shoulder Stretch', sides: 2, main: ['delt_rear'], mild: ['delt_side', 'mid_back'] },
+  { id: 372763297185793, name: 'Lat Stretch', sides: 2, main: ['lats'], mild: [] },
+  { id: 421351624540161, name: 'Kneeling Back Stretch', sides: 1, main: ['lats', 'mid_back'], mild: ['lower_back'] },
+  { id: 372744399749121, name: 'Spinal Stretch', sides: 2, main: ['lower_back', 'obliques'], mild: ['glutes', 'glute_med'] },
+  { id: 421352480178177, name: 'Trapezius Stretch', sides: 2, main: ['traps_upper'], mild: [] },
+  { id: 372785443110913, name: 'Biceps Stretch', sides: 2, main: ['biceps', 'brachialis'], mild: ['delt_front', 'forearms', 'chest_mid'] },
+  { id: 424228172136449, name: 'Kneeling Forearm Flexor Stretch', sides: 1, main: ['forearms'], mild: [] },
+  { id: 399789729316865, name: 'Triceps Stretch', sides: 2, main: ['triceps'], mild: ['lats'] },
+  { id: 187, name: 'Abdominal Muscles Stretch', sides: 1, main: ['abs'], mild: ['obliques', 'hip_flexors'] },
+  { id: 372766482759681, name: 'Kneeling Hip Flexor Stretch', sides: 2, main: ['quads', 'hip_flexors'], mild: [] },
+  { id: 372220369698817, name: 'Hip Stretch', sides: 2, main: ['glutes', 'glute_med'], mild: [] },
+  { id: 372789987639297, name: 'Hamstring Stretch', sides: 2, main: ['hamstrings'], mild: ['calves', 'lower_back'] },
+  { id: 424234803331073, name: 'Seated Wide-Leg Forward Fold', sides: 1, main: ['adductors', 'hamstrings'], mild: ['lower_back', 'calves'] },
+  { id: 17, name: 'Butterfly Stretch', sides: 1, main: ['adductors'], mild: [] },
+  { id: 372778631561217, name: 'Push-up Calf Stretch', sides: 2, main: ['calves'], mild: [] },
+];
 
 function usesPulldownFrame(exercise) {
   return exercise.height === 'Pulldown frame' || FRAME_EXERCISE_IDS.has(String(exercise.id));
@@ -1600,11 +1649,21 @@ const LEAD_LIFTS = {
   ],
 };
 
+// Lifts every workout for a focus area must include, when that muscle is chosen and doesn't need rest.
+// Squats and lunges alone would tick "glutes" and "hamstrings" without really training them.
+const BALANCE_LIFTS = {
+  Legs: {
+    hamstrings: exercise => (exercise.primary || [])[0] === 'hamstrings',
+    glutes: exercise => (exercise.primary || [])[0] === 'glutes' && !/squat/i.test(exercise.pattern || ''),
+  },
+};
+
 // Equipment a workout must include. A different cable height doesn't count as different equipment.
 function equipmentMet(items, need) {
   return new Set(items.map(item => item.exercise.attach)).size >= (need.attachments || 1) &&
     (!need.barbell || items.some(item => item.exercise.attach === 'Barbell')) &&
     (!need.bench || items.some(item => usesBench(item.exercise))) &&
+    (need.lifts || []).every(lift => items.some(item => lift(item.exercise))) &&
     (!need.lead || (items.length > 0 && need.lead(items[0].exercise)));
 }
 
@@ -1723,13 +1782,19 @@ function buildSuggestedWorkoutOptions(focusArea, targetKeys, people, targetMins)
     makePool(true, exercise => targetsHit(exercise, focusKeys, false).length > 0),
   ];
   const plans = [];
+  // Keep these lifts even when equipment rules are relaxed; drop them only if nothing else fits.
+  const lifts = Object.entries(BALANCE_LIFTS[focusArea] || {})
+    .filter(([muscle, lift]) => targetKeys.includes(muscle) && muscleFatigue(muscle) < FATIGUE_HEAVY &&
+      pools[0].some(item => lift(item.exercise)))
+    .map(([, lift]) => lift);
   const previous = () => plans.map(plan => new Set(plan.items.map(item => String(item.exercise.id))));
 
   // Uses two or more setup changes, or one if two can't work. Never zero.
   // Equipment rules are relaxed one at a time, only when the catalog can't meet them.
   const findVaried = (minCovered, needs) => {
     const usedAttachments = new Set(plans.flatMap(plan => plan.items.map(item => item.exercise.attach)));
-    for (const need of [...needs, { attachments: 2 }, {}]) {
+    const relaxed = [...needs, { attachments: 2 }, {}];
+    for (const need of lifts.length ? [...relaxed.map(item => ({ ...item, lifts })), {}] : relaxed) {
       for (const maxShared of plans.length ? [0.5, 0.7] : [1]) {
         for (const minChanges of [2, 1]) {
           let best = null;
@@ -1758,7 +1823,7 @@ function buildSuggestedWorkoutOptions(focusArea, targetKeys, people, targetMins)
     let best = null;
     for (const pool of bySetup.values()) {
       if (new Set(pool.flatMap(item => item.targets)).size < targetKeys.length) continue;
-      const plan = searchPlan(pool, people, targetMins, { maxChanges: 0, maxShared: 0.5, previous: previous(), targetKeys });
+      const plan = searchPlan(pool, people, targetMins, { maxChanges: 0, maxShared: 0.5, previous: previous(), need: { lifts }, targetKeys });
       if (plan && plan.covered === targetKeys.length && (!best || plan.final > best.final)) best = plan;
     }
     return best;
@@ -1798,16 +1863,40 @@ function showDifferentWorkouts() {
   renderSuggestedWorkouts();
 }
 
-function stretchHtml(exercises) {
-  const counts = new Map();
-  exercises.forEach(exercise => (exercise.primary || []).forEach(muscle => {
-    const stretch = MUSCLE_STRETCHES[muscle];
-    if (stretch) counts.set(stretch, (counts.get(stretch) || 0) + 1);
-  }));
-  // Most-used muscles first.
-  const stretches = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([stretch]) => stretch);
+// Up to MAX_STRETCHES that together reach as many of the workout's main muscles as possible.
+// The focus area's own muscles come before ones an exercise happens to share. Ties go to the set that stretches the most-used muscles best, then to fewer stretches.
+function stretchesFor(exercises, focusArea) {
+  const focus = ROUTINE_FOCUS_GROUPS[focusArea] || [];
+  const uses = new Map();
+  exercises.forEach(exercise => (exercise.primary || []).forEach(muscle => uses.set(muscle, (uses.get(muscle) || 0) + 1)));
+  const reach = (stretch, muscle) => stretch.main.includes(muscle) ? 1 : stretch.mild.includes(muscle) ? 0.5 : 0;
+  const value = stretch => [...uses].reduce((sum, [muscle, count]) => sum + count * reach(stretch, muscle), 0);
+  const useful = SPEEDIANCE_STRETCHES.filter(stretch => value(stretch) > 0);
+  let best = { covered: 0, quality: 0, picks: [] };
+  const extend = (picks, start) => {
+    let covered = 0, quality = 0;
+    for (const [muscle, count] of uses) {
+      const strength = Math.max(0, ...picks.map(stretch => reach(stretch, muscle)));
+      if (strength) covered += focus.includes(muscle) ? 100 : 1;
+      quality += count * strength;
+    }
+    const gain = covered - best.covered || quality - best.quality || best.picks.length - picks.length;
+    if (gain > 0) best = { covered, quality, picks };
+    if (picks.length === MAX_STRETCHES) return;
+    for (let i = start; i < useful.length; i++) extend([...picks, useful[i]], i + 1);
+  };
+  extend([], 0);
+  return best.picks.sort((a, b) => value(b) - value(a));
+}
+
+function stretchMinutes(stretches) {
+  return stretches.reduce((total, stretch) => total + stretch.sides * (STRETCH_SECS + SIDE_SWITCH_SECS), 0) / 60;
+}
+
+function stretchHtml(exercises, focusArea) {
+  const stretches = stretchesFor(exercises, focusArea);
   if (!stretches.length) return '';
-  return `<div class="plan-warmup plan-stretch"><strong>Stretch first · not counted in the workout time</strong><div>Ease in gently, hold 15–20 seconds per side, and stop if anything hurts.</div><ol>${stretches.map(stretch => `<li>${escapeGymDetail(stretch)}</li>`).join('')}</ol></div>`;
+  return `<div class="plan-warmup plan-stretch"><strong>Stretch first · about ${Math.ceil(stretchMinutes(stretches))} min · not counted in the workout time</strong><div>Sent to the Gym Monster with the routine. Ease in gently, and stop if anything hurts.</div><ol>${stretches.map(stretch => `<li>${escapeGymDetail(stretch.name)} · ${STRETCH_SECS}s${stretch.sides === 2 ? ' per side' : ''}</li>`).join('')}</ol></div>`;
 }
 
 function renderSuggestedWorkouts() {
@@ -1846,7 +1935,7 @@ function renderSuggestedWorkouts() {
       .concat([...new Set(option.exercises.filter(usesBench).map(exercise => exercise.bench))])
       .concat(option.exercises.some(usesPulldownFrame) ? ['Pulldown frame'] : []);
     const changeLabel = option.changes ? `${option.changes} setup change${option.changes === 1 ? '' : 's'}` : 'Same setup throughout';
-    return `<section class="suggestion-option"><div class="suggestion-option-heading"><strong>Option ${label}</strong><span class="routine-focus-tag">About ${Math.round(option.minutes)} min · ${changeLabel}</span></div><div class="suggestion-meta">Equipment: ${equipment.map(escapeGymDetail).join(' · ')}</div>${tiredOverlapHtml(option.exercises)}${stretchHtml(option.exercises)}${warmupHtml(focusArea)}${rows}<div class="routine-actions"><button class="modal-cancel" type="button" onclick="saveSuggestedPlanAsRoutine(${index})">Save as starting routine</button><button class="quick-btn" type="button" onclick="saveSuggestedPlanAsRoutine(${index}, true)">Save &amp; send to Gym Monster</button></div></section>`;
+    return `<section class="suggestion-option"><div class="suggestion-option-heading"><strong>Option ${label}</strong><span class="routine-focus-tag">About ${Math.round(option.minutes)} min · ${changeLabel}</span></div><div class="suggestion-meta">Equipment: ${equipment.map(escapeGymDetail).join(' · ')}</div>${tiredOverlapHtml(option.exercises)}${stretchHtml(option.exercises, focusArea)}${warmupHtml(focusArea)}${rows}<div class="routine-actions"><button class="modal-cancel" type="button" onclick="saveSuggestedPlanAsRoutine(${index})">Save as starting routine</button><button class="quick-btn" type="button" onclick="saveSuggestedPlanAsRoutine(${index}, true)">Save &amp; send to Gym Monster</button></div></section>`;
   }).join('');
 }
 
@@ -1900,10 +1989,15 @@ async function openPushRoutine() {
   document.getElementById('push-people-select').value = String(planPeople());
   document.getElementById('push-weights').innerHTML = routine.exercises.map(exercise =>
     `<label class="push-weight-row"><span>${escapeGymDetail(exercise.name)}</span><input class="modal-input" type="number" min="8" max="220" step="1" value="10" data-exercise-id="${Number(exercise.id)}" aria-label="Starting weight in pounds for ${escapeGymDetail(exercise.name)}"> lb</label>`).join('');
+  document.getElementById('push-stretches').checked = true;
   document.getElementById('push-status').textContent = '';
   document.getElementById('push-submit').disabled = false;
   updatePushSummary();
   openModal('routine-push-modal');
+}
+
+function pushStretches(routine) {
+  return document.getElementById('push-stretches').checked ? stretchesFor(routine.exercises, routine.focus_area) : [];
 }
 
 function updatePushSummary() {
@@ -1915,8 +2009,10 @@ function updatePushSummary() {
   people.disabled = personal;
   const mins = estimateWorkoutMinutes(routine.exercises, Number(people.value));
   const outside = mins < PLAN_MIN_MINS || mins > PLAN_MAX_MINS;
+  const stretches = pushStretches(routine);
+  document.getElementById('push-stretch-list').textContent = stretches.map(stretch => stretch.name).join(', ');
   document.getElementById('push-summary').textContent =
-    `About ${Math.round(mins)} min including the warm-up${outside ? ` (outside ${PLAN_MIN_MINS}–${PLAN_MAX_MINS} min)` : ''}.`;
+    `About ${Math.round(mins)} min including the warm-up${outside ? ` (outside ${PLAN_MIN_MINS}–${PLAN_MAX_MINS} min)` : ''}${stretches.length ? `, plus about ${Math.ceil(stretchMinutes(stretches))} min of stretches` : ''}.`;
 }
 
 async function submitPushRoutine() {
@@ -1935,10 +2031,12 @@ async function submitPushRoutine() {
       account: document.getElementById('push-account-select').value,
       people: Number(document.getElementById('push-people-select').value),
       weights: Object.fromEntries(inputs.map(input => [input.dataset.exerciseId, Number(input.value)])),
+      stretch_ids: pushStretches(selectedRoutineWithSetup()).map(stretch => stretch.id),
     }, 120000);
     if (!result) return;
     // Stays disabled after success: sending again would create a duplicate.
-    status.textContent = `Sent “${result.name}” to: ${result.account}. Look for it in that account's custom workouts, and check the weights before you lift.`;
+    const skipped = result.stretches_skipped?.length ? ` Speediance no longer lists: ${result.stretches_skipped.join(', ')}.` : '';
+    status.textContent = `Sent “${result.name}” to: ${result.account}, with ${result.stretches ?? 0} stretches first.${skipped} Look for it in that account's custom workouts, and check the weights before you lift.`;
     showToast('Sent to Gym Monster');
   } catch (error) {
     console.error('submitPushRoutine error:', error);
